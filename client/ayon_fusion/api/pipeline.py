@@ -440,6 +440,7 @@ class FusionEventThread(QtCore.QThread):
     """
 
     on_event = QtCore.Signal(dict)
+    on_comp_changed = QtCore.Signal()
 
     def run(self):
 
@@ -453,6 +454,9 @@ class FusionEventThread(QtCore.QThread):
         # through the PyRemoteObject
         get_event = app.UIManager.GetEvent
         delay = int(os.environ.get("AYON_FUSION_CALLBACK_INTERVAL", 1000))
+        # Remote objects of the same comp do not compare equal, but their
+        # string representations do.
+        current_comp = str(app.CurrentComp)
         while True:
             if self.isInterruptionRequested():
                 return
@@ -463,6 +467,12 @@ class FusionEventThread(QtCore.QThread):
                 if not event:
                     break
                 self.on_event.emit(event)
+
+            # Fusion has no event for switching the active comp
+            comp = str(app.CurrentComp)
+            if comp != current_comp:
+                current_comp = comp
+                self.on_comp_changed.emit()
 
             # Wait some time before processing events again
             # to not keep blocking the UI
@@ -477,6 +487,8 @@ class FusionEventHandler(QtCore.QObject):
         open: Comp_Opened
         new: Comp_New
 
+    The `comp_changed` signal is emitted when another comp becomes active.
+
     To use this you can attach it to you Qt UI so it runs in the background.
     E.g.
         >>> handler = FusionEventHandler(parent=window)
@@ -489,6 +501,8 @@ class FusionEventHandler(QtCore.QObject):
         "Comp_New",
         "Comp_Opened"
     ]
+
+    comp_changed = QtCore.Signal()
 
     def __init__(self, parent=None):
         super(FusionEventHandler, self).__init__(parent=parent)
@@ -509,6 +523,7 @@ class FusionEventHandler(QtCore.QObject):
 
         self._event_thread = FusionEventThread(parent=self)
         self._event_thread.on_event.connect(self._on_event)
+        self._event_thread.on_comp_changed.connect(self.comp_changed)
 
     def start(self):
         self._event_thread.start()
