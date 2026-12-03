@@ -37,6 +37,7 @@ from ayon_fusion import FUSION_ADDON_ROOT
 
 from .lib import (
     get_current_comp,
+    get_fusion_module,
     validate_comp_prefs,
     prompt_reset_context
 )
@@ -81,6 +82,7 @@ class FusionLogHandler(logging.Handler):
 
 class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
     name = "fusion"
+    supports_new_workfile = True
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -148,6 +150,18 @@ class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         fusion = getattr(sys.modules["__main__"], "fusion", None)
 
         return fusion.LoadComp(filepath)
+
+    def create_new_workfile(self, new_workfile_context):
+        """Create a new comp that stores the context of the new workfile.
+
+        The previous comp stays open in its own tab with its own context.
+        """
+        comp = get_fusion_module().NewComp()
+        self._set_comp_current_context(
+            comp,
+            new_workfile_context.folder_entity["path"],
+            new_workfile_context.task_entity["name"],
+        )
 
     def get_current_workfile(self):
         comp = self.get_current_comp()
@@ -229,9 +243,13 @@ class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
 
     def _set_current_context(self, context_change_data: ContextChangeData):
         super()._set_current_context(context_change_data)
-        # On workfile open the context changes before the workfile is opened,
-        # so the current comp is not the comp of the new context yet.
-        if context_change_data.reason == ContextChangeReason.workfile_open:
+        # On workfile open or new the context changes before the workfile is
+        # opened or created, so the current comp is not the comp of the new
+        # context yet.
+        if context_change_data.reason in {
+            ContextChangeReason.workfile_open,
+            ContextChangeReason.workfile_new,
+        }:
             return
 
         self._set_comp_current_context(
