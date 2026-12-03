@@ -82,9 +82,6 @@ class FusionLogHandler(logging.Handler):
 
 class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
     name = "fusion"
-    # Each comp stores its own context. Change the context after a workfile
-    # is opened or a new comp is created, so the previous comp keeps its own.
-    change_context_before_workfile_open = False
     supports_new_workfile = True
 
     def __init__(self, **kwargs):
@@ -246,9 +243,13 @@ class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
 
     def _set_current_context(self, context_change_data: ContextChangeData):
         super()._set_current_context(context_change_data)
-        # The opened comp is not necessarily the current comp, so
-        # `_after_workfile_open` stores the context in the opened comp.
-        if context_change_data.reason == ContextChangeReason.workfile_open:
+        # On workfile open or new the context changes before the workfile is
+        # opened or created, so the current comp is not the comp of the new
+        # context yet.
+        if context_change_data.reason in {
+            ContextChangeReason.workfile_open,
+            ContextChangeReason.workfile_new,
+        }:
             return
 
         self._set_comp_current_context(
