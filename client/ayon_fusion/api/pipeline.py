@@ -4,6 +4,7 @@ Basic avalon integration
 import os
 import sys
 import logging
+import threading
 import contextlib
 from pathlib import Path
 
@@ -52,6 +53,12 @@ INVENTORY_PATH = os.path.join(PLUGINS_DIR, "inventory")
 
 
 class FusionLogHandler(logging.Handler):
+    """Show log records in Fusion's console.
+
+    Fusion shows text written to `sys.stderr` as errors, so only warnings
+    and errors are written there. It can be written to only from the main
+    thread, records of other threads are printed with `Print`.
+    """
     # Keep a reference to fusion's Print function (Remote Object)
     _print = None
 
@@ -72,7 +79,39 @@ class FusionLogHandler(logging.Handler):
 
     def emit(self, record):
         entry = self.format(record)
-        self.print(entry)
+        if (
+            record.levelno >= logging.WARNING
+            and threading.current_thread() is threading.main_thread()
+        ):
+            sys.stderr.write(entry)
+        else:
+            self.print(entry)
+
+
+def install_log_handler():
+    """Show log records in Fusion's console using `FusionLogHandler`.
+
+    Console handlers of the root logger are removed, e.g. the AYON console
+    handler which writes all records to `sys.stderr`. Log file and other
+    handlers are kept.
+    """
+    root_logger = logging.getLogger()
+    if any(
+        isinstance(handler, FusionLogHandler)
+        for handler in root_logger.handlers
+    ):
+        return
+
+    for handler in root_logger.handlers[:]:
+        if (
+            isinstance(handler, logging.StreamHandler)
+            and not isinstance(handler, logging.FileHandler)
+        ):
+            root_logger.removeHandler(handler)
+
+    handler = FusionLogHandler()
+    handler.setFormatter(logging.Formatter(fmt="%(message)s\n"))
+    root_logger.addHandler(handler)
 
 
 class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
@@ -94,18 +133,8 @@ class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         See the Maya equivalent for inspiration on how to implement this.
 
         """
-        # Remove all handlers associated with the root logger object, because
-        # that one always logs as "warnings" incorrectly.
-        for handler in logging.root.handlers[:]:
-            logging.root.removeHandler(handler)
-
-        # Attach default logging handler that prints to active comp
-        logger = logging.getLogger()
-        formatter = logging.Formatter(fmt="%(message)s\n")
-        handler = FusionLogHandler()
-        handler.setFormatter(formatter)
-        logger.addHandler(handler)
-        logger.setLevel(logging.DEBUG)
+        install_log_handler()
+        logging.getLogger().setLevel(logging.DEBUG)
 
         pyblish.api.register_host("fusion")
         pyblish.api.register_plugin_path(PUBLISH_PATH)
