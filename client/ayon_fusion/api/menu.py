@@ -24,7 +24,6 @@ try:
     from ayon_core.pipeline.workfile.task_usage import (
         install_task_usage_tracker,
     )
-    from ayon_core.tools.task_in_use import install_task_in_use_notifier
     HAS_TASK_IN_USE = True
 except ImportError:
     HAS_TASK_IN_USE = False
@@ -189,7 +188,6 @@ def launch_ayon_menu():
     self.menu = ayon_menu
 
     if HAS_TASK_IN_USE:
-        install_task_in_use_notifier()
         install_task_usage_tracker(registered_host())
 
     result = app.exec_()
