@@ -31,6 +31,16 @@ from ayon_core.host import (
     IPublishHost,
     IWorkfileHost,
 )
+# TODO: Import directly once 'package.py' requires an ayon-core version
+#   with task in-use notification (ynput/ayon-core#2160). Until then the
+#   addon also works with older ayon-core versions.
+try:
+    from ayon_core.host import ITaskInUseHost
+except ImportError:
+    class ITaskInUseHost:
+        """Interface is not available in older ayon-core versions."""
+
+
 from ayon_core.tools.utils import host_tools
 from ayon_fusion import FUSION_ADDON_ROOT
 
@@ -75,7 +85,9 @@ class FusionLogHandler(logging.Handler):
         self.print(entry)
 
 
-class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
+class FusionHost(
+    HostBase, IWorkfileHost, ILoadHost, IPublishHost, ITaskInUseHost
+):
     name = "fusion"
 
     def __init__(self, **kwargs):
