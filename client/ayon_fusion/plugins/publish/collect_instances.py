@@ -1,4 +1,7 @@
+import ayon_api
 import pyblish.api
+
+from ayon_core.pipeline import KnownPublishError
 
 
 class CollectInstanceData(pyblish.api.InstancePlugin):
@@ -27,10 +30,11 @@ class CollectInstanceData(pyblish.api.InstancePlugin):
 
         # get folder frame ranges to all instances
         # render product type instances `current_context` render target
-        start = context.data["frameStart"]
-        end = context.data["frameEnd"]
-        handle_start = context.data["handleStart"]
-        handle_end = context.data["handleEnd"]
+        frame_data = self.get_context_frame_data(instance)
+        start = frame_data["frameStart"]
+        end = frame_data["frameEnd"]
+        handle_start = int(frame_data["handleStart"] or 0)
+        handle_end = int(frame_data["handleEnd"] or 0)
         start_with_handle = start - handle_start
         end_with_handle = end + handle_end
 
@@ -107,3 +111,42 @@ class CollectInstanceData(pyblish.api.InstancePlugin):
         if instance.data.get("review", False):
             self.log.debug("Adding review family..")
             instance.data["families"].append("review")
+
+    def get_context_frame_data(self, instance) -> dict:
+        """Return the frame range attributes of the instance's context.
+
+        The publish context holds those of the current folder and task. An
+        instance that targets another folder or task gets the attributes of
+        its own task, or of its folder when it has no task.
+        """
+        context = instance.context
+        folder_path = instance.data["folderPath"]
+        task_name = instance.data.get("task")
+        if (
+            folder_path == context.data["folderPath"]
+            and task_name == context.data.get("task")
+        ):
+            return context.data
+
+        project_name = context.data["projectName"]
+        fields = {
+            "attrib.frameStart",
+            "attrib.frameEnd",
+            "attrib.handleStart",
+            "attrib.handleEnd",
+        }
+        folder_entity = ayon_api.get_folder_by_path(
+            project_name, folder_path, fields=fields | {"id"}
+        )
+        if not folder_entity:
+            raise KnownPublishError(
+                f"Folder '{folder_path}' of instance '{instance}' not found."
+            )
+        attributes = folder_entity["attrib"]
+        if task_name:
+            task_entity = ayon_api.get_task_by_name(
+                project_name, folder_entity["id"], task_name, fields=fields
+            )
+            if task_entity:
+                attributes = task_entity["attrib"]
+        return attributes
