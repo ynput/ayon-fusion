@@ -278,6 +278,43 @@ def get_frame_path(path):
     return filename, padding, ext
 
 
+def get_render_representation(instance):
+    """Return representation for the render instance's expected files.
+
+    Args:
+        instance (pyblish.api.Instance): Render instance with
+            'expectedFiles', 'frameStart' and 'handleStart' data.
+
+    Returns:
+        dict: Representation data, without colorspace data.
+
+    """
+    expected_files = instance.data["expectedFiles"]
+
+    start = instance.data["frameStart"] - instance.data["handleStart"]
+
+    path = expected_files[0]
+    _, padding, ext = get_frame_path(path)
+
+    files = [os.path.basename(f) for f in expected_files]
+    if len(expected_files) == 1:
+        files = files[0]
+
+    repre = {
+        "name": ext[1:],
+        "ext": ext[1:],
+        "frameStart": f"%0{padding}d" % start,
+        "files": files,
+        "stagingDir": os.path.dirname(path),
+    }
+
+    # review representation
+    if instance.data.get("review", False):
+        repre["tags"] = ["review"]
+
+    return repre
+
+
 def get_fusion_module():
     """Get current Fusion instance"""
     fusion = getattr(sys.modules["__main__"], "fusion", None)
