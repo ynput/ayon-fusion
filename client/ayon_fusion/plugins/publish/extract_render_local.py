@@ -3,12 +3,8 @@ import contextlib
 import collections
 import pyblish.api
 
-from ayon_core.pipeline import publish
 from ayon_fusion.api import comp_lock_and_undo_chunk
-from ayon_fusion.api.lib import (
-    get_render_representation,
-    maintained_comp_range,
-)
+from ayon_fusion.api.lib import maintained_comp_range
 
 log = logging.getLogger(__name__)
 
@@ -55,10 +51,7 @@ def enabled_savers(comp, savers):
             saver.SetAttrs({passthrough_key: original_state})
 
 
-class FusionRenderLocal(
-    pyblish.api.InstancePlugin,
-    publish.ColormanagedPyblishPluginMixin
-):
+class FusionRenderLocal(pyblish.api.InstancePlugin):
     """Render the current Fusion composition locally."""
 
     order = pyblish.api.ExtractorOrder - 0.2
@@ -78,8 +71,6 @@ class FusionRenderLocal(
         result = self.render(instance)
         if result is False:
             raise RuntimeError(f"Comp render failed for {instance}")
-
-        self._add_representation(instance)
 
         # Log render status
         self.log.info(
@@ -148,15 +139,6 @@ class FusionRenderLocal(
             render_instance.data[self.is_rendered_key] = bool(result)
 
         return result
-
-    def _add_representation(self, instance):
-        """Add representation to instance"""
-        repre = get_render_representation(instance)
-        self.set_representation_colorspace(
-            representation=repre,
-            context=instance.context,
-        )
-        instance.data.setdefault("representations", []).append(repre)
 
     def get_render_instances_by_frame_range(self, context):
         """Return enabled render.local instances grouped by their frame range.
