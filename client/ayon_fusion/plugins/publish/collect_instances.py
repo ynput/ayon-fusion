@@ -1,4 +1,3 @@
-import ayon_api
 import pyblish.api
 
 from ayon_core.pipeline import KnownPublishError
@@ -115,40 +114,18 @@ class CollectInstanceData(pyblish.api.InstancePlugin):
     def get_context_frame_data(self, instance) -> dict:
         """Return the frame range attributes of the instance's context.
 
-        The publish context holds those of the current folder and task. An
-        instance that targets another folder or task gets the attributes of
-        its own task, or of its folder when it has no task.
+        These are the attributes of the instance's own task, or of its folder
+        when it has no task, so an instance that targets another folder or
+        task than the current context gets that one's frame range. Core's
+        'CollectInstanceEntities' already collected those entities.
         """
-        context = instance.context
-        folder_path = instance.data["folderPath"]
-        task_name = instance.data.get("task")
-        if (
-            folder_path == context.data["folderPath"]
-            and task_name == context.data.get("task")
-        ):
-            return context.data
-
-        # The CreateContext caches the entities it fetched to validate the
-        # instance contexts, so this needs no extra server queries.
-        create_context = context.data.get("create_context")
-        if create_context is not None:
-            folder_entity = create_context.get_folder_entity(folder_path)
-            task_entity = create_context.get_task_entity(
-                folder_path, task_name
-            )
-        else:
-            project_name = context.data["projectName"]
-            folder_entity = ayon_api.get_folder_by_path(
-                project_name, folder_path
-            )
-            task_entity = None
-            if folder_entity and task_name:
-                task_entity = ayon_api.get_task_by_name(
-                    project_name, folder_entity["id"], task_name
-                )
-
-        if not folder_entity:
+        entity = (
+            instance.data.get("taskEntity")
+            or instance.data.get("folderEntity")
+        )
+        if not entity:
             raise KnownPublishError(
-                f"Folder '{folder_path}' of instance '{instance}' not found."
+                f"Folder '{instance.data.get('folderPath')}' of instance"
+                f" '{instance}' not found."
             )
-        return (task_entity or folder_entity)["attrib"]
+        return entity["attrib"]
