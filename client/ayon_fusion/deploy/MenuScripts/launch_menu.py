@@ -15,6 +15,10 @@ def main(env):
     os.chdir("..")
     from ayon_fusion.api import FusionHost
     from ayon_fusion.api import menu
+    from ayon_fusion.api.pipeline import install_log_handler
+
+    # Before 'install_host', so its logs don't show as errors in console
+    install_log_handler()
 
     install_host(FusionHost())
 
