@@ -128,25 +128,27 @@ class CollectInstanceData(pyblish.api.InstancePlugin):
         ):
             return context.data
 
-        project_name = context.data["projectName"]
-        fields = {
-            "attrib.frameStart",
-            "attrib.frameEnd",
-            "attrib.handleStart",
-            "attrib.handleEnd",
-        }
-        folder_entity = ayon_api.get_folder_by_path(
-            project_name, folder_path, fields=fields | {"id"}
-        )
+        # The CreateContext caches the entities it fetched to validate the
+        # instance contexts, so this needs no extra server queries.
+        create_context = context.data.get("create_context")
+        if create_context is not None:
+            folder_entity = create_context.get_folder_entity(folder_path)
+            task_entity = create_context.get_task_entity(
+                folder_path, task_name
+            )
+        else:
+            project_name = context.data["projectName"]
+            folder_entity = ayon_api.get_folder_by_path(
+                project_name, folder_path
+            )
+            task_entity = None
+            if folder_entity and task_name:
+                task_entity = ayon_api.get_task_by_name(
+                    project_name, folder_entity["id"], task_name
+                )
+
         if not folder_entity:
             raise KnownPublishError(
                 f"Folder '{folder_path}' of instance '{instance}' not found."
             )
-        attributes = folder_entity["attrib"]
-        if task_name:
-            task_entity = ayon_api.get_task_by_name(
-                project_name, folder_entity["id"], task_name, fields=fields
-            )
-            if task_entity:
-                attributes = task_entity["attrib"]
-        return attributes
+        return (task_entity or folder_entity)["attrib"]
