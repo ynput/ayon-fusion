@@ -113,6 +113,8 @@ class AYONMenu(QtWidgets.QWidget):
 
         self._callbacks = []
         self.register_callback("taskChanged", self.on_task_changed)
+        self.register_callback("workfile.opened", self.on_task_changed)
+        self.register_callback("workfile.saved", self.on_task_changed)
         self.on_task_changed()
 
         # Force close current process if Fusion is closed
@@ -121,6 +123,7 @@ class AYONMenu(QtWidgets.QWidget):
 
         # Detect Fusion events as AYON events
         self._event_handler = FusionEventHandler(parent=self)
+        self._event_handler.comp_changed.connect(self.on_task_changed)
         self._event_handler.start()
 
     def on_task_changed(self):
