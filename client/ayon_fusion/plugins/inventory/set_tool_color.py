@@ -14,7 +14,7 @@ class FusionSetToolColor(InventoryAction):
     label = "Set Tool Color"
     icon = "plus"
     color = "#d8d8d8"
-    _fallback_color = QtGui.QColor(1.0, 1.0, 1.0)
+    _fallback_color = QtGui.QColor.fromRgbF(1.0, 1.0, 1.0)
 
     def process(self, containers):
         """Color all selected tools the selected colors"""
