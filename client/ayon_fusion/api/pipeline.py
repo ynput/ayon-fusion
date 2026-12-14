@@ -38,6 +38,7 @@ from ayon_fusion import FUSION_ADDON_ROOT
 
 from .lib import (
     get_current_comp,
+    get_fusion_module,
     validate_comp_prefs,
     prompt_reset_context
 )
@@ -153,6 +154,8 @@ class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         register_event_callback("save", on_save)
         register_event_callback("new", on_new)
 
+        self._set_launch_workfile_context()
+
     # region workfile io api
     def has_unsaved_changes(self):
         comp = self.get_current_comp()
@@ -255,6 +258,27 @@ class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
             "folder_path": folder_path,
             "task_name": task_name,
         })
+
+    def _set_launch_workfile_context(self):
+        """Store the launch context in the comp of the launch workfile.
+
+        Fusion opens the last workfile of the launch context as a plain
+        file. That comp can still store another context, e.g. when it was
+        copied from another task, but it belongs to the launch context.
+        """
+        workfile_path = os.environ.get("AYON_LAST_WORKFILE")
+        fusion = get_fusion_module()
+        if not workfile_path or fusion is None:
+            return
+
+        for comp in fusion.GetCompList().values():
+            filepath = comp.GetAttrs()["COMPS_FileName"]
+            if filepath and Path(filepath) == Path(workfile_path):
+                self._set_comp_current_context(
+                    comp,
+                    super().get_current_folder_path(),
+                    super().get_current_task_name(),
+                )
 
     def _set_current_context(self, context_change_data: ContextChangeData):
         super()._set_current_context(context_change_data)
