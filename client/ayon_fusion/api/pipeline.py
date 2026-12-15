@@ -491,8 +491,11 @@ def parse_container(tool):
         if key in data:
             container[key] = data[key]
 
-    # Store the tool's name, it is unique in its comp
+    # Store the tool's name
     container["objectName"] = tool.Name
+
+    # Store reference to the tool object
+    container["_tool"] = tool
 
     return container
 

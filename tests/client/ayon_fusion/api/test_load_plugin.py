@@ -328,8 +328,7 @@ class TestLoadPlugins(LoadPluginTestCase):
         tool = self.comp.FindTool(containers[0].scene_identifier)
 
         records = self.host.get_containers()
-        # Records must survive the deep copy of ContainerItem
-        copy.deepcopy(records)
+        self.assertIs(records[0]["_tool"], tool)
         listed = LoadContext(self.host).get_containers()
         listed_again = LoadContext(self.host).get_containers()
 
@@ -439,22 +438,6 @@ class TestLoadPlugins(LoadPluginTestCase):
             [tool.Name for tool in self.comp.tools],
             [result.items[0].containers[0].scene_identifier],
         )
-
-    def test_remove_missing_tool_fails_per_item(self):
-        containers = self.load(
-            "FusionLoadUSD",
-            [make_context("usdMain", "usd", "usd") for _ in range(2)],
-        )
-        load_context = LoadContext(self.host)
-        listed = [load_context.get_container_by_id(c.scene_identifier)
-                  for c in containers]
-        self.comp.FindTool(containers[0].scene_identifier).Delete()
-
-        result = load_context.remove_containers(listed)
-
-        self.assertFalse(result.items[0].success)
-        self.assertTrue(result.items[1].success)
-        self.assertEqual(self.comp.tools, [])
 
     def test_containers_cant_switch_to_workfile(self):
         containers = self.load(

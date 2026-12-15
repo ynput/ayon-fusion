@@ -21,11 +21,11 @@ class FusionSetToolColor(InventoryAction):
 
         result = []
         comp = get_current_comp()
-        tools = [comp.FindTool(c["objectName"]) for c in containers]
 
         # Get tool color
-        tool = tools[0]
-        color = tool.TileColor if tool is not None else None
+        first = containers[0]
+        tool = first["_tool"]
+        color = tool.TileColor
 
         if color is not None:
             qcolor = QtGui.QColor().fromRgbF(color["R"], color["G"], color["B"])
@@ -38,14 +38,13 @@ class FusionSetToolColor(InventoryAction):
             return
 
         with comp_lock_and_undo_chunk(comp):
-            for container, tool in zip(containers, tools):
-                if tool is None:
-                    continue
+            for container in containers:
                 # Convert color to RGB 0-1 floats
                 rgb_f = picked_color.getRgbF()
                 rgb_f_table = {"R": rgb_f[0], "G": rgb_f[1], "B": rgb_f[2]}
 
                 # Update tool
+                tool = container["_tool"]
                 tool.TileColor = rgb_f_table
 
                 result.append(container)

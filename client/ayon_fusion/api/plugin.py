@@ -306,8 +306,9 @@ class FusionLoadPlugin(LoadPlugin):
     """Base class for Fusion load plugins.
 
     A container is one tool in the current comp, the tool's name is the
-        container's scene identifier. Each load operation runs with the comp
-        locked in one undo chunk, see 'FusionHost.load_operation'.
+        container's scene identifier and its record holds the tool as
+        '_tool'. Each load operation runs with the comp locked in one undo
+        chunk, see 'FusionHost.load_operation'.
     """
     skip_discovery = True
     settings_category = "fusion"
@@ -316,28 +317,12 @@ class FusionLoadPlugin(LoadPlugin):
         return self.load_context.host.get_current_comp()
 
     def get_tool(self, container: ContainerItem):
-        """Tool of a container in the current comp.
-
-        Raises:
-            LoadError: When the comp has no tool with the container's name.
-
-        """
-        tool = container.transient_data.get("tool")
-        if tool is None:
-            name = container.scene_identifier
-            tool = self.get_comp().FindTool(name)
-            if tool is None:
-                raise LoadError(f"Tool '{name}' not found in the current comp")
-            # Keep the tool, it can be renamed by an update
-            container.transient_data["tool"] = tool
-        return tool
+        return container["_tool"]
 
     def container_from_tool(self, tool) -> ContainerItem:
-        container = self.load_context.container_from_host_record(
+        return self.load_context.container_from_host_record(
             parse_container(tool)
         )
-        container.transient_data["tool"] = tool
-        return container
 
     def containerise(
         self, tool, context: RepresentationContext
@@ -425,7 +410,7 @@ class ToolLoadPlugin(FusionLoadPlugin):
             ),
         )
         old_output = old_tool.FindMainOutput(1)
-        new_output = new_container.transient_data["tool"].FindMainOutput(1)
+        new_output = self.get_tool(new_container).FindMainOutput(1)
         if old_output is not None and new_output is not None:
             for tool_input in old_output.GetConnectedInputs().values():
                 tool_input.ConnectTo(new_output)
