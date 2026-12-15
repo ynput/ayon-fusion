@@ -388,12 +388,55 @@ class ToolLoadPlugin(FusionLoadPlugin):
 
     def get_tool(self, container: ContainerItem):
         tool = super().get_tool(container)
-        if tool.ID != self.tool_type:
+        if (
+            container.load_plugin_identifier == self.identifier
+            and tool.ID != self.tool_type
+        ):
             raise LoadError(
                 f"Tool '{container.scene_identifier}' is not a"
                 f" {self.tool_type}"
             )
         return tool
+
+    def switch(
+        self, container: ContainerItem, context: RepresentationContext
+    ) -> list[ContainerItem]:
+        """Replace a container of another plugin with a tool in its place.
+
+        Inputs connected to the old tool's main output are connected to the
+            new tool, then the old container is removed by its plugin.
+        """
+        if container.load_plugin_identifier == self.identifier:
+            return super().switch(container, context)
+
+        comp = self.get_comp()
+        old_tool = self.get_tool(container)
+        x = y = AUTO_POSITION
+        frame = comp.CurrentFrame
+        if frame is not None:
+            position = frame.FlowView.GetPosTable(old_tool)
+            x, y = position[1], position[2]
+        new_container = self._load_tool(
+            comp.AddTool(self.tool_type, x, y),
+            LoadItem(
+                context,
+                options=self.get_default_options([context]),
+                parent_id=container.parent_scene_identifier,
+            ),
+        )
+        old_output = old_tool.FindMainOutput(1)
+        new_output = new_container.transient_data["tool"].FindMainOutput(1)
+        if old_output is not None and new_output is not None:
+            for tool_input in old_output.GetConnectedInputs().values():
+                tool_input.ConnectTo(new_output)
+
+        result = self.load_context.remove_containers([container])
+        if not result.success:
+            raise LoadError(
+                "Loaded the new representation but failed to remove the"
+                f" old container: {result.errors[0].error}"
+            )
+        return [new_container]
 
     def add_tools(self, count: int) -> list:
         """Add tools for a batch of 'count' items."""
