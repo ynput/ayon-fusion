@@ -35,6 +35,12 @@ from .pipeline import imprint_container, parse_container
 AUTO_POSITION = -32768
 
 
+def get_position(frame, tool) -> tuple[float, float]:
+    """Position of a tool in the flow of a frame."""
+    position = frame.FlowView.GetPosTable(tool)
+    return position[1], position[2]
+
+
 class GenericCreateSaver(Creator):
     skip_discovery = True
     default_variants = ["Main", "Mask"]
@@ -353,6 +359,8 @@ class ToolLoadPlugin(FusionLoadPlugin):
     The path is set on the tool's 'file_input'. Fusion finds a free place
         for the first tool of a batch, the others are put below it: letting
         Fusion place each tool is about ten times slower than placing it.
+        A tool that replaces a container in a switch takes the old tool's
+        place and its outputs.
     """
     skip_discovery = True
     tool_type: str = ""
@@ -370,68 +378,33 @@ class ToolLoadPlugin(FusionLoadPlugin):
             )
         return tool
 
-    def switch(
-        self, container: ContainerItem, context: RepresentationContext
-    ) -> list[ContainerItem]:
-        """Replace a container of another plugin with a tool in its place.
-
-        Inputs connected to the old tool's main output are connected to the
-            new tool, then the old container is removed by its plugin.
-        """
+    def add_tools(self, items: list[LoadItem]) -> list:
+        """Add a tool for each item."""
         comp = self.get_comp()
-        old_tool = self.get_tool(container)
-        x = y = AUTO_POSITION
         frame = comp.CurrentFrame
-        if frame is not None:
-            position = frame.FlowView.GetPosTable(old_tool)
-            x, y = position[1], position[2]
-        new_container = self._load_tool(
-            comp.AddTool(self.tool_type, x, y),
-            LoadItem(
-                context,
-                options=self.get_default_options([context]),
-                parent_id=container.parent_scene_identifier,
-            ),
-        )
-        old_output = old_tool.FindMainOutput(1)
-        new_output = self.get_tool(new_container).FindMainOutput(1)
-        if old_output is not None and new_output is not None:
-            for tool_input in old_output.GetConnectedInputs().values():
-                tool_input.ConnectTo(new_output)
-
-        result = self.load_context.remove_containers([container])
-        if not result.success:
-            raise LoadError(
-                "Loaded the new representation but failed to remove the"
-                f" old container: {result.errors[0].error}"
-            )
-        return [new_container]
-
-    def add_tools(self, count: int) -> list:
-        """Add tools for a batch of 'count' items."""
-        comp = self.get_comp()
-        first = comp.AddTool(self.tool_type, AUTO_POSITION, AUTO_POSITION)
-        frame = comp.CurrentFrame
-        if count == 1 or frame is None:
-            return [first] + [
-                comp.AddTool(self.tool_type, AUTO_POSITION, AUTO_POSITION)
-                for _ in range(count - 1)
-            ]
-        position = frame.FlowView.GetPosTable(first)
-        x, y = position[1], position[2]
-        return [first] + [
-            comp.AddTool(self.tool_type, x, y + index)
-            for index in range(1, count)
-        ]
+        tools = []
+        first = position = None
+        for item in items:
+            x = y = AUTO_POSITION
+            if frame is not None and item.replaces is not None:
+                x, y = get_position(frame, self.get_tool(item.replaces))
+            elif frame is not None and first is not None:
+                if position is None:
+                    position = get_position(frame, first)
+                position = (position[0], position[1] + 1)
+                x, y = position
+            tool = comp.AddTool(self.tool_type, x, y)
+            if first is None and item.replaces is None:
+                first = tool
+            tools.append(tool)
+        return tools
 
     def load(self, item: LoadItem) -> list[ContainerItem]:
-        return [self._load_tool(self.add_tools(1)[0], item)]
+        return [self._load_tool(self.add_tools([item])[0], item)]
 
     def load_batch(self, items: list[LoadItem]) -> list[LoadItemResult]:
-        if not items:
-            return []
         results = []
-        for item, tool in zip(items, self.add_tools(len(items))):
+        for item, tool in zip(items, self.add_tools(items)):
             try:
                 containers = [self._load_tool(tool, item)]
                 results.append(LoadItemResult(item, containers))
@@ -442,10 +415,17 @@ class ToolLoadPlugin(FusionLoadPlugin):
 
     def _load_tool(self, tool, item: LoadItem) -> ContainerItem:
         try:
-            return self.load_tool(tool, item)
+            container = self.load_tool(tool, item)
         except Exception:
             tool.Delete()
             raise
+        if item.replaces is not None:
+            old_output = self.get_tool(item.replaces).FindMainOutput(1)
+            new_output = tool.FindMainOutput(1)
+            if old_output is not None and new_output is not None:
+                for tool_input in old_output.GetConnectedInputs().values():
+                    tool_input.ConnectTo(new_output)
+        return container
 
     def load_tool(self, tool, item: LoadItem) -> ContainerItem:
         """Set up a new tool for the item and containerise it."""

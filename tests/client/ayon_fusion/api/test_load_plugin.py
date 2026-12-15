@@ -442,6 +442,28 @@ class TestLoadPlugins(LoadPluginTestCase):
             {"SurfaceFBXMesh", "Merge3D"},
         )
 
+    def test_batch_tool_replacing_a_container_takes_its_place(self):
+        old = self.load(
+            "FusionLoadAlembicMesh",
+            [make_context("cache", "abc", "pointcache")],
+        )[0]
+        self.comp.positions[old.scene_identifier] = (7, 7)
+        contexts = [make_context("camera", "fbx", "camera")
+                    for _ in range(3)]
+        items = [LoadItem(contexts[0]),
+                 LoadItem(contexts[1], replaces=old),
+                 LoadItem(contexts[2])]
+
+        result = LoadContext(self.host).load_representations(
+            "FusionLoadFBXMesh", items
+        )
+
+        self.assertTrue(result.success, [r.error for r in result.errors])
+        positions = [self.comp.positions[c.scene_identifier]
+                     for c in result.containers]
+        x, y = positions[0]
+        self.assertEqual(positions[1:], [(7, 7), (x, y + 1)])
+
     def test_failed_item_removes_its_tool(self):
         good = make_context("cache", "abc", "pointcache")
         bad = make_context("cache", "abc", "pointcache")
