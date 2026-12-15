@@ -18,12 +18,14 @@ from ayon_core.lib import (
 )
 from ayon_core.pipeline import (
     registered_host,
-    register_loader_plugin_path,
     register_creator_plugin_path,
     register_inventory_action_path,
     AVALON_CONTAINER_ID,
 )
-from ayon_core.pipeline.load import any_outdated_containers
+from ayon_core.pipeline.load import (
+    any_outdated_containers,
+    register_load_plugin_path,
+)
 from ayon_core.host import (
     ContextChangeData,
     ContextChangeReason,
@@ -37,6 +39,7 @@ from ayon_fusion import FUSION_ADDON_ROOT
 
 
 from .lib import (
+    comp_lock_and_undo_chunk,
     get_current_comp,
     get_fusion_module,
     validate_comp_prefs,
@@ -145,7 +148,7 @@ class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         pyblish.api.register_plugin_path(PUBLISH_PATH)
         log.info("Registering Fusion plug-ins..")
 
-        register_loader_plugin_path(LOAD_PATH)
+        register_load_plugin_path(LOAD_PATH)
         register_creator_plugin_path(CREATE_PATH)
         register_inventory_action_path(INVENTORY_PATH)
 
@@ -198,6 +201,19 @@ class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
 
     def get_containers(self):
         return ls()
+
+    @contextlib.contextmanager
+    def load_operation(self):
+        """Run a load operation with the comp locked in one undo chunk.
+
+        Locking the comp also suppresses dialogs, e.g. for missing files.
+        """
+        comp = self.get_current_comp()
+        if comp is None:
+            yield
+            return
+        with comp_lock_and_undo_chunk(comp, "AYON Load"):
+            yield
 
     def update_context_data(self, data, changes):
         """Store the publish context data in the current comp."""

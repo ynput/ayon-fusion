@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from copy import deepcopy
 import os
 
@@ -16,8 +18,21 @@ from ayon_core.pipeline import (
     AVALON_INSTANCE_ID,
     AYON_INSTANCE_ID,
 )
+from ayon_core.pipeline.load import (
+    ContainerItem,
+    LoadError,
+    LoadItem,
+    LoadItemResult,
+    LoadPlugin,
+    RepresentationContext,
+)
 from ayon_core.pipeline.template_data import get_template_data
 from ayon_core.pipeline.workfile import get_workdir
+
+from .pipeline import imprint_container, parse_container
+
+# Position for 'comp.AddTool' to let Fusion find a free place for the tool
+AUTO_POSITION = -32768
 
 
 class GenericCreateSaver(Creator):
@@ -285,3 +300,150 @@ class GenericCreateSaver(Creator):
             items=image_format_options,
             default=self.image_format,
         )
+
+
+class FusionLoadPlugin(LoadPlugin):
+    """Base class for Fusion load plugins.
+
+    A container is one tool in the current comp, the tool's name is the
+        container's scene identifier. Each load operation runs with the comp
+        locked in one undo chunk, see 'FusionHost.load_operation'.
+    """
+    skip_discovery = True
+    settings_category = "fusion"
+
+    def get_comp(self):
+        return self.load_context.host.get_current_comp()
+
+    def get_tool(self, container: ContainerItem):
+        """Tool of a container in the current comp.
+
+        Raises:
+            LoadError: When the comp has no tool with the container's name.
+
+        """
+        tool = container.transient_data.get("tool")
+        if tool is None:
+            name = container.scene_identifier
+            tool = self.get_comp().FindTool(name)
+            if tool is None:
+                raise LoadError(f"Tool '{name}' not found in the current comp")
+            # Keep the tool, it can be renamed by an update
+            container.transient_data["tool"] = tool
+        return tool
+
+    def container_from_tool(self, tool) -> ContainerItem:
+        container = self.load_context.container_from_host_record(
+            parse_container(tool)
+        )
+        container.transient_data["tool"] = tool
+        return container
+
+    def containerise(
+        self, tool, context: RepresentationContext
+    ) -> ContainerItem:
+        """Imprint the tool as container of this plugin."""
+        imprint_container(
+            tool,
+            name=context.product_name,
+            namespace=context.folder_entity["name"],
+            context=context.to_legacy_dict(),
+            loader=self.identifier,
+        )
+        return self.container_from_tool(tool)
+
+    def imprint_representation(
+        self, tool, context: RepresentationContext
+    ) -> None:
+        tool.SetData("avalon.representation", context.representation_id)
+        tool.SetData("avalon.project_name", context.project_name)
+
+    def remove(self, container: ContainerItem) -> None:
+        self.get_tool(container).Delete()
+
+    def switch(
+        self, container: ContainerItem, context: RepresentationContext
+    ) -> list[ContainerItem]:
+        """Update own containers in place.
+
+        An update can rename the tool, so the container is made again from
+            the tool.
+        """
+        if container.load_plugin_identifier != self.identifier:
+            return super().switch(container, context)
+        self.update(container, context)
+        return [self.container_from_tool(self.get_tool(container))]
+
+
+class ToolLoadPlugin(FusionLoadPlugin):
+    """Load a file into a new tool of 'tool_type'.
+
+    The path is set on the tool's 'file_input'. Fusion finds a free place
+        for the first tool of a batch, the others are put below it: letting
+        Fusion place each tool is about ten times slower than placing it.
+    """
+    skip_discovery = True
+    tool_type: str = ""
+    file_input: str = ""
+
+    def get_tool(self, container: ContainerItem):
+        tool = super().get_tool(container)
+        if tool.ID != self.tool_type:
+            raise LoadError(
+                f"Tool '{container.scene_identifier}' is not a"
+                f" {self.tool_type}"
+            )
+        return tool
+
+    def add_tools(self, count: int) -> list:
+        """Add tools for a batch of 'count' items."""
+        comp = self.get_comp()
+        first = comp.AddTool(self.tool_type, AUTO_POSITION, AUTO_POSITION)
+        frame = comp.CurrentFrame
+        if count == 1 or frame is None:
+            return [first] + [
+                comp.AddTool(self.tool_type, AUTO_POSITION, AUTO_POSITION)
+                for _ in range(count - 1)
+            ]
+        position = frame.FlowView.GetPosTable(first)
+        x, y = position[1], position[2]
+        return [first] + [
+            comp.AddTool(self.tool_type, x, y + index)
+            for index in range(1, count)
+        ]
+
+    def load(self, item: LoadItem) -> list[ContainerItem]:
+        return [self._load_tool(self.add_tools(1)[0], item)]
+
+    def load_batch(self, items: list[LoadItem]) -> list[LoadItemResult]:
+        if not items:
+            return []
+        results = []
+        for item, tool in zip(items, self.add_tools(len(items))):
+            try:
+                containers = [self._load_tool(tool, item)]
+                results.append(LoadItemResult(item, containers))
+            except Exception as exc:
+                self.log.warning("Load failed", exc_info=True)
+                results.append(LoadItemResult.from_exception(item, exc))
+        return results
+
+    def _load_tool(self, tool, item: LoadItem) -> ContainerItem:
+        try:
+            return self.load_tool(tool, item)
+        except Exception:
+            tool.Delete()
+            raise
+
+    def load_tool(self, tool, item: LoadItem) -> ContainerItem:
+        """Set up a new tool for the item and containerise it."""
+        context = item.context
+        tool[self.file_input] = self.filepath_from_context(context)
+        return self.containerise(tool, context)
+
+    def update(
+        self, container: ContainerItem, context: RepresentationContext
+    ) -> None:
+        tool = self.get_tool(container)
+        tool[self.file_input] = self.filepath_from_context(context)
+        self.imprint_representation(tool, context)
