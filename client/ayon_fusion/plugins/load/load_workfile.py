@@ -3,32 +3,27 @@ As all imported nodes are free floating and will probably be changed there
 is no update or reload function added for this plugin
 """
 
-from ayon_core.pipeline import load
-
-from ayon_fusion.api import (
-    get_current_comp,
-    get_bmd_library,
-)
+from ayon_fusion.api import get_bmd_library
+from ayon_fusion.api.plugin import FusionLoadPlugin
 
 
-class FusionLoadWorkfile(load.LoaderPlugin):
+class FusionLoadWorkfile(FusionLoadPlugin):
     """Load the content of a workfile into Fusion"""
 
     product_base_types = {"workfile"}
-    product_types = product_base_types
     representations = {"*"}
     extensions = {"comp"}
 
     label = "Load Workfile"
     order = -10
-    icon = "code-fork"
-    color = "orange"
+    icon = {"type": "awesome-font", "name": "fa.code-fork", "color": "orange"}
 
-    def load(self, context, name, namespace, data):
-        # Get needed elements
-        bmd = get_bmd_library()
-        comp = get_current_comp()
-        path = self.filepath_from_context(context)
-
+    def load(self, item):
         # Paste the content of the file into the current comp
-        comp.Paste(bmd.readfile(path))
+        path = self.filepath_from_context(item.context)
+        self.get_comp().Paste(get_bmd_library().readfile(path))
+        return []
+
+    def can_switch_container(self, container):
+        # Pasted tools are no container to switch to
+        return False
