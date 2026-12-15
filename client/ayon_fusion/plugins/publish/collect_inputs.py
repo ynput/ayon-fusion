@@ -22,12 +22,10 @@ def collect_input_containers(tools):
     host = registered_host()
     for container in host.ls():
 
-        name = container["_tool"].Name
-
         # We currently assume no "groups" as containers but just single tools
         # like a single "Loader" operator. As such we just check whether the
         # Loader is part of the processing queue.
-        if name in lookup:
+        if container["objectName"] in lookup:
             containers.append(container)
 
     return containers

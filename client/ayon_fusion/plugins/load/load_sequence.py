@@ -219,7 +219,7 @@ class FusionLoadSequence(load.LoaderPlugin):
 
         """
 
-        tool = container["_tool"]
+        tool = get_current_comp().FindTool(container["objectName"])
         assert tool.ID == "Loader", "Must be Loader"
         comp = tool.Comp()
 
@@ -266,7 +266,7 @@ class FusionLoadSequence(load.LoaderPlugin):
             tool.SetData("avalon.project_name", context["project"]["name"])
 
     def remove(self, container):
-        tool = container["_tool"]
+        tool = get_current_comp().FindTool(container["objectName"])
         assert tool.ID == "Loader", "Must be Loader"
         comp = tool.Comp()
 

@@ -13,8 +13,6 @@ class FusionSelectContainers(InventoryAction):
             comp_lock_and_undo_chunk
         )
 
-        tools = [i["_tool"] for i in containers]
-
         comp = get_current_comp()
         flow = comp.CurrentFrame.FlowView
 
@@ -23,5 +21,7 @@ class FusionSelectContainers(InventoryAction):
             flow.Select()
 
             # Select tool
-            for tool in tools:
-                flow.Select(tool)
+            for container in containers:
+                tool = comp.FindTool(container["objectName"])
+                if tool is not None:
+                    flow.Select(tool)

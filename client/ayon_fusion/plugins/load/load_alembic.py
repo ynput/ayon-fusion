@@ -51,7 +51,7 @@ class FusionLoadAlembicMesh(load.LoaderPlugin):
     def update(self, container, context):
         """Update Alembic path"""
 
-        tool = container["_tool"]
+        tool = get_current_comp().FindTool(container["objectName"])
         assert tool.ID == self.tool_type, f"Must be {self.tool_type}"
         comp = tool.Comp()
 
@@ -66,7 +66,7 @@ class FusionLoadAlembicMesh(load.LoaderPlugin):
             tool.SetData("avalon.project_name", context["project"]["name"])
 
     def remove(self, container):
-        tool = container["_tool"]
+        tool = get_current_comp().FindTool(container["objectName"])
         assert tool.ID == self.tool_type, f"Must be {self.tool_type}"
         comp = tool.Comp()
 
