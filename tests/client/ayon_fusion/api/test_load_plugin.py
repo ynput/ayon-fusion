@@ -302,6 +302,7 @@ class TestLoadPlugins(LoadPluginTestCase):
         self.assertEqual(len(containers), 5)
         for name in ("Lock", "Unlock", "StartUndo", "EndUndo"):
             self.assertEqual(self.comp.count(name), 1, name)
+        self.assertIn(("StartUndo", "AYON Load"), self.comp.calls)
         # Calls happen inside the lock
         self.assertEqual(self.comp.calls[0][0], "Lock")
         self.assertEqual(self.comp.calls[-1][0], "EndUndo")
@@ -405,6 +406,10 @@ class TestLoadPlugins(LoadPluginTestCase):
         )
 
         self.assertTrue(result.success, [r.error for r in result.errors])
+        # Removing the old container is part of the switch's undo step
+        undo_names = [call[1] for call in self.comp.calls
+                      if call[0] == "StartUndo"]
+        self.assertEqual(undo_names[-1:], ["AYON Switch"])
         new_name = result.containers[0].scene_identifier
         new_tool = self.comp.FindTool(new_name)
         self.assertIsNone(self.comp.FindTool(old_name))

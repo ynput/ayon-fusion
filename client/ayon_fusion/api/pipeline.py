@@ -203,7 +203,7 @@ class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         return list(ls())
 
     @contextlib.contextmanager
-    def load_operation(self):
+    def load_operation(self, operation):
         """Run a load operation with the comp locked in one undo chunk.
 
         Locking the comp also suppresses dialogs, e.g. for missing files.
@@ -212,7 +212,7 @@ class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         if comp is None:
             yield
             return
-        with comp_lock_and_undo_chunk(comp, "AYON Load"):
+        with comp_lock_and_undo_chunk(comp, f"AYON {operation.capitalize()}"):
             yield
 
     def update_context_data(self, data, changes):
