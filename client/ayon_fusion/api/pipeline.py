@@ -200,7 +200,7 @@ class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
             yield
 
     def get_containers(self):
-        return ls()
+        return list(ls())
 
     @contextlib.contextmanager
     def load_operation(self):
