@@ -330,14 +330,13 @@ class FusionLoadPlugin(LoadPlugin):
             parse_container(tool)
         )
 
-    def containerise(
-        self, tool, context: RepresentationContext
-    ) -> ContainerItem:
+    def containerise(self, tool, item: LoadItem) -> ContainerItem:
         """Imprint the tool as container of this plugin."""
+        context = item.context
         imprint_container(
             tool,
             name=context.product_name,
-            namespace=context.folder_entity["name"],
+            namespace=item.namespace or context.folder_entity["name"],
             context=context.to_legacy_dict(),
             loader=self.identifier,
         )
@@ -431,7 +430,7 @@ class ToolLoadPlugin(FusionLoadPlugin):
         """Set up a new tool for the item and containerise it."""
         context = item.context
         tool[self.file_input] = self.filepath_from_context(context)
-        return self.containerise(tool, context)
+        return self.containerise(tool, item)
 
     def update(
         self, container: ContainerItem, context: RepresentationContext
