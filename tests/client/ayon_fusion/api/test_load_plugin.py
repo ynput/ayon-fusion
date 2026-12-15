@@ -367,6 +367,27 @@ class TestLoadPlugins(LoadPluginTestCase):
         self.assertEqual(tool.GetData("avalon.representation"),
                          new_context.representation_id)
 
+    def test_update_reports_the_renamed_container(self):
+        containers = self.load(
+            "FusionLoadSequence", [make_context("renderMain", "exr", "render")]
+        )
+        load_context = LoadContext(self.host)
+        container = load_context.get_container_by_id(
+            containers[0].scene_identifier
+        )
+
+        result = load_context.change_representations(
+            [(container, make_context("renderMain", "exr", "render"))]
+        )
+        self.assertIs(result.containers[0], container)
+
+        result = load_context.change_representations(
+            [(container, make_context("renderOther", "exr", "render"))]
+        )
+        self.assertTrue(result.success, [r.error for r in result.errors])
+        self.assertEqual(result.containers[0].scene_identifier, "renderOther")
+        self.assertEqual(list(load_context.get_containers()), ["renderOther"])
+
     def test_switch_to_other_product_renames_the_tool(self):
         containers = self.load(
             "FusionLoadSequence", [make_context("renderMain", "exr", "render")]

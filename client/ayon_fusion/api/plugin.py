@@ -346,19 +346,6 @@ class FusionLoadPlugin(LoadPlugin):
     def remove(self, container: ContainerItem) -> None:
         self.get_tool(container).Delete()
 
-    def switch(
-        self, container: ContainerItem, context: RepresentationContext
-    ) -> list[ContainerItem]:
-        """Update own containers in place.
-
-        An update can rename the tool, so the container is made again from
-            the tool.
-        """
-        if container.load_plugin_identifier != self.identifier:
-            return super().switch(container, context)
-        self.update(container, context)
-        return [self.container_from_tool(self.get_tool(container))]
-
 
 class ToolLoadPlugin(FusionLoadPlugin):
     """Load a file into a new tool of 'tool_type'.
@@ -391,9 +378,6 @@ class ToolLoadPlugin(FusionLoadPlugin):
         Inputs connected to the old tool's main output are connected to the
             new tool, then the old container is removed by its plugin.
         """
-        if container.load_plugin_identifier == self.identifier:
-            return super().switch(container, context)
-
         comp = self.get_comp()
         old_tool = self.get_tool(container)
         x = y = AUTO_POSITION
