@@ -1,11 +1,6 @@
 import contextlib
 
-import ayon_core.pipeline.load as load
-from ayon_fusion.api import (
-    imprint_container,
-    get_current_comp,
-    comp_lock_and_undo_chunk,
-)
+from ayon_fusion.api.plugin import ToolLoadPlugin
 from ayon_core.lib.transcoding import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS
 
 
@@ -124,7 +119,7 @@ def loader_shift(loader, frame, relative=True):
     return int(shift)
 
 
-class FusionLoadSequence(load.LoaderPlugin):
+class FusionLoadSequence(ToolLoadPlugin):
     """Load image sequence into Fusion"""
 
     product_base_types = {
@@ -135,7 +130,6 @@ class FusionLoadSequence(load.LoaderPlugin):
         "image",
         "online",
     }
-    product_types = product_base_types
     representations = {"*"}
     extensions = set(
         ext.lstrip(".") for ext in IMAGE_EXTENSIONS.union(VIDEO_EXTENSIONS)
@@ -143,39 +137,27 @@ class FusionLoadSequence(load.LoaderPlugin):
 
     label = "Load sequence"
     order = -10
-    icon = "code-fork"
-    color = "orange"
+    icon = {"type": "awesome-font", "name": "fa.code-fork", "color": "orange"}
 
-    def load(self, context, name, namespace, data):
-        # Fallback to folder name when namespace is None
-        if namespace is None:
-            namespace = context["folder"]["name"]
+    tool_type = "Loader"
+    file_input = "Clip"
+
+    def load_tool(self, tool, item):
+        context = item.context
+        comp = self.get_comp()
 
         # Use the first file for now
         path = self.filepath_from_context(context)
+        tool["Clip"] = comp.ReverseMapPath(path)
+        tool.SetAttrs(
+            {"TOOLB_NameSet": True, "TOOLS_Name": context.product_name}
+        )
 
-        # Create the Loader with the filename path set
-        comp = get_current_comp()
-        with comp_lock_and_undo_chunk(comp, "Create Loader"):
-            args = (-32768, -32768)
-            tool = comp.AddTool("Loader", *args)
-            tool["Clip"] = comp.ReverseMapPath(path)
-            tool.SetAttrs({"TOOLB_NameSet": True, "TOOLS_Name": name})
+        # Set global in point to start frame (if in version.data)
+        start = self._get_start(context.version_entity, tool)
+        loader_shift(tool, start, relative=False)
 
-            # Set global in point to start frame (if in version.data)
-            start = self._get_start(context["version"], tool)
-            loader_shift(tool, start, relative=False)
-
-            imprint_container(
-                tool,
-                name=name,
-                namespace=namespace,
-                context=context,
-                loader=self.__class__.__name__,
-            )
-
-    def switch(self, container, context):
-        self.update(container, context)
+        return self.containerise(tool, context)
 
     def update(self, container, context):
         """Update the Loader's path
@@ -219,59 +201,48 @@ class FusionLoadSequence(load.LoaderPlugin):
 
         """
 
-        tool = get_current_comp().FindTool(container["objectName"])
-        assert tool.ID == "Loader", "Must be Loader"
-        comp = tool.Comp()
+        tool = self.get_tool(container)
+        comp = self.get_comp()
 
-        repre_entity = context["representation"]
+        repre_entity = context.representation_entity
         path = self.filepath_from_context(context)
 
         # Get start frame from version data
-        start = self._get_start(context["version"], tool)
+        start = self._get_start(context.version_entity, tool)
 
-        with comp_lock_and_undo_chunk(comp, "Update Loader"):
-            # Update the loader's path whilst preserving some values
-            with preserve_trim(tool, log=self.log):
-                with preserve_inputs(
-                    tool,
-                    inputs=(
-                        "HoldFirstFrame",
-                        "HoldLastFrame",
-                        "Reverse",
-                        "Depth",
-                        "KeyCode",
-                        "TimeCodeOffset",
-                    ),
-                ):
-                    tool["Clip"] = comp.ReverseMapPath(path)
-                    tool.SetAttrs(
-                        {
-                            "TOOLB_NameSet": True,
-                            "TOOLS_Name": repre_entity["context"]["product"][
-                                "name"
-                            ],
-                        }
-                    )
-
-            # Set the global in to the start frame of the sequence
-            global_in_changed = loader_shift(tool, start, relative=False)
-            if global_in_changed:
-                # Log this change to the user
-                self.log.debug(
-                    "Changed '%s' global in: %d" % (tool.Name, start)
+        # Update the loader's path whilst preserving some values
+        with preserve_trim(tool, log=self.log):
+            with preserve_inputs(
+                tool,
+                inputs=(
+                    "HoldFirstFrame",
+                    "HoldLastFrame",
+                    "Reverse",
+                    "Depth",
+                    "KeyCode",
+                    "TimeCodeOffset",
+                ),
+            ):
+                tool["Clip"] = comp.ReverseMapPath(path)
+                tool.SetAttrs(
+                    {
+                        "TOOLB_NameSet": True,
+                        "TOOLS_Name": repre_entity["context"]["product"][
+                            "name"
+                        ],
+                    }
                 )
 
-            # Update the imprinted representation
-            tool.SetData("avalon.representation", repre_entity["id"])
-            tool.SetData("avalon.project_name", context["project"]["name"])
+        # Set the global in to the start frame of the sequence
+        global_in_changed = loader_shift(tool, start, relative=False)
+        if global_in_changed:
+            # Log this change to the user
+            self.log.debug(
+                "Changed '%s' global in: %d" % (tool.Name, start)
+            )
 
-    def remove(self, container):
-        tool = get_current_comp().FindTool(container["objectName"])
-        assert tool.ID == "Loader", "Must be Loader"
-        comp = tool.Comp()
-
-        with comp_lock_and_undo_chunk(comp, "Remove Loader"):
-            tool.Delete()
+        # Update the imprinted representation
+        self.imprint_representation(tool, context)
 
     def _get_start(self, version_entity, tool):
         """Return real start frame of published files (incl. handles)"""
