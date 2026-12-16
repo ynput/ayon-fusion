@@ -49,6 +49,9 @@ class GenericCreateSaver(Creator):
         if not product_type:
             product_type = self.product_base_type
 
+        if families := self.get_published_families():
+            instance_data["families"] = families
+
         instance = CreatedInstance(
             product_base_type=self.product_base_type,
             product_type=product_type,
@@ -82,6 +85,9 @@ class GenericCreateSaver(Creator):
             if not data:
                 continue
 
+            if families := self.get_published_families():
+                data["families"] = families
+
             # Add instance
             created_instance = CreatedInstance.from_existing(data, self)
 
@@ -113,6 +119,7 @@ class GenericCreateSaver(Creator):
 
         # Instance id is the tool's name so we don't need to imprint as data
         data.pop("instance_id", None)
+        data.pop("families", None)
 
         active = data.pop("active", None)
         if active is not None:
@@ -285,3 +292,7 @@ class GenericCreateSaver(Creator):
             items=image_format_options,
             default=self.image_format,
         )
+
+    def get_published_families(self) -> list[str]:
+        """Return families assigned to created instances."""
+        return []
