@@ -294,6 +294,6 @@ class GenericCreateSaver(Creator):
             default=self.image_format,
         )
 
-    def get_published_families(self) -> list[str]:
+    def get_published_families(self) -> list:
         """Return families assigned to created instances."""
         return []
