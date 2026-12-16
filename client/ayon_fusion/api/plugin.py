@@ -49,7 +49,8 @@ class GenericCreateSaver(Creator):
         if not product_type:
             product_type = self.product_base_type
 
-        if families := self.get_published_families():
+        families = self.get_published_families()
+        if families:
             instance_data["families"] = families
 
         instance = CreatedInstance(
