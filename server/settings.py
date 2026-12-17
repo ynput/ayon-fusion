@@ -8,8 +8,14 @@ from .imageio import FusionImageIOModel
 
 class CopyFusionSettingsModel(BaseSettingsModel):
     copy_path: str = SettingsField("", title="Local Fusion profile directory")
-    copy_status: bool = SettingsField(title="Copy profile on first launch")
-    force_sync: bool = SettingsField(title="Resync profile on each launch")
+    copy_status: bool = SettingsField(
+        False,
+        title="Copy profile on first launch"
+    )
+    force_sync: bool = SettingsField(
+        False,
+        title="Resync profile on each launch"
+    )
 
 
 def _create_saver_instance_attributes_enum():
@@ -101,6 +107,7 @@ class CreateSaverPluginModel(BaseSettingsModel):
         title="Instance attributes"
     )
     image_format: str = SettingsField(
+        "",
         enum_resolver=_image_format_enum,
         title="Output Image Format"
     )
