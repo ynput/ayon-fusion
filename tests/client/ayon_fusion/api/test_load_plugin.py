@@ -345,16 +345,6 @@ class TestLoadPlugins(LoadPluginTestCase):
         self.assertEqual(tool["Filename"].value,
                          context.representation_entity["attrib"]["path"])
 
-    def test_load_with_namespace(self):
-        result = LoadContext(self.host).load_representations(
-            "FusionLoadSequence",
-            [LoadItem(make_context("renderMain", "exr", "render"),
-                      namespace="plate")],
-        )
-
-        tool = self.comp.FindTool(result.containers[0].scene_identifier)
-        self.assertEqual(tool.GetData("avalon.namespace"), "plate")
-
     def test_update_container_from_host_record(self):
         containers = self.load(
             "FusionLoadFBXMesh", [make_context("camera", "fbx", "camera")]

@@ -157,7 +157,7 @@ class FusionLoadSequence(ToolLoadPlugin):
         start = self._get_start(context.version_entity, tool)
         loader_shift(tool, start, relative=False)
 
-        return self.containerise(tool, item)
+        return self.containerise(tool, context)
 
     def update(self, container, context):
         """Update the Loader's path
