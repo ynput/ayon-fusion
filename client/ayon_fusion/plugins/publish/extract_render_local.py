@@ -1,12 +1,10 @@
-import os
 import logging
 import contextlib
 import collections
 import pyblish.api
 
-from ayon_core.pipeline import publish
 from ayon_fusion.api import comp_lock_and_undo_chunk
-from ayon_fusion.api.lib import get_frame_path, maintained_comp_range
+from ayon_fusion.api.lib import maintained_comp_range
 
 log = logging.getLogger(__name__)
 
@@ -53,10 +51,7 @@ def enabled_savers(comp, savers):
             saver.SetAttrs({passthrough_key: original_state})
 
 
-class FusionRenderLocal(
-    pyblish.api.InstancePlugin,
-    publish.ColormanagedPyblishPluginMixin
-):
+class FusionRenderLocal(pyblish.api.InstancePlugin):
     """Render the current Fusion composition locally."""
 
     order = pyblish.api.ExtractorOrder - 0.2
@@ -76,8 +71,6 @@ class FusionRenderLocal(
         result = self.render(instance)
         if result is False:
             raise RuntimeError(f"Comp render failed for {instance}")
-
-        self._add_representation(instance)
 
         # Log render status
         self.log.info(
@@ -146,46 +139,6 @@ class FusionRenderLocal(
             render_instance.data[self.is_rendered_key] = bool(result)
 
         return result
-
-    def _add_representation(self, instance):
-        """Add representation to instance"""
-
-        expected_files = instance.data["expectedFiles"]
-
-        start = instance.data["frameStart"] - instance.data["handleStart"]
-
-        path = expected_files[0]
-        _, padding, ext = get_frame_path(path)
-
-        staging_dir = os.path.dirname(path)
-
-        files = [os.path.basename(f) for f in expected_files]
-        if len(expected_files) == 1:
-            files = files[0]
-
-        repre = {
-            "name": ext[1:],
-            "ext": ext[1:],
-            "frameStart": f"%0{padding}d" % start,
-            "files": files,
-            "stagingDir": staging_dir,
-        }
-
-        self.set_representation_colorspace(
-            representation=repre,
-            context=instance.context,
-        )
-
-        # review representation
-        if instance.data.get("review", False):
-            repre["tags"] = ["review"]
-
-        # add the repre to the instance
-        if "representations" not in instance.data:
-            instance.data["representations"] = []
-        instance.data["representations"].append(repre)
-
-        return instance
 
     def get_render_instances_by_frame_range(self, context):
         """Return enabled render.local instances grouped by their frame range.
