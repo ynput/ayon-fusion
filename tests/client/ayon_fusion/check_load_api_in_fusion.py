@@ -1,9 +1,10 @@
 """Check the load plugins in a running Fusion with published data.
 
 For each tool load plugin: load three copies in one batch, undo and redo
-the load, list the containers twice, update them to another version the way
-the scene inventory does, switch them and remove them. The workfile loader
-pastes a workfile. Containers loaded by the legacy sequence loader of a git
+the load, list the containers twice, list them with the scene inventory's
+controller and select them with its inventory action, update them to
+another version with the controller, switch them and remove them with the
+controller. The workfile loader pastes a workfile. Containers loaded by the legacy sequence loader of a git
 ref are updated and removed by the new plugin.
 
 Uses the representations of 'CASES' in AYON project 'test' and works in
@@ -84,6 +85,7 @@ def tool_file(comp, tool):
 
 def check_tool_case(checker, host, comp, case, repre_ids):
     from ayon_core.pipeline.load import LoadContext
+    from ayon_core.tools.sceneinventory import SceneInventoryController
 
     identifier, spec, update_version, (switch_id, switch_spec) = case
     print(f"== {identifier}", flush=True)
@@ -141,15 +143,24 @@ def check_tool_case(checker, host, comp, case, repre_ids):
     checker.check("scene identifiers stable across listings",
                   set(listed) == set(listed_again))
 
-    # Update like the scene inventory: containers of a new listing
-    load_context = LoadContext(host)
-    items = [load_context.get_container_by_id(name) for name in names]
-    result = load_context.update_containers(items, update_version)
-    errors = [item.error for item in result.errors]
-    checker.check(f"update to v{update_version:03d}", result.success,
+    # Scene inventory: items, an inventory action on their host records
+    controller = SceneInventoryController(host)
+    item_ids = {item.item_id for item in controller.get_container_items()}
+    checker.check("scene inventory lists the containers",
+                  set(names) <= item_ids, str(sorted(item_ids)))
+    records = controller.get_containers_by_item_ids(names)
+    action = get_inventory_action("FusionSelectContainers")
+    action().process(list(records.values()))
+    selected = {tool.Name for tool in comp.GetToolList(True).values()}
+    checker.check("inventory action selects the tools",
+                  selected == set(names), str(sorted(selected)))
+
+    # Update with the scene inventory
+    errors = controller.update_containers(names, [update_version] * 3)
+    checker.check(f"update to v{update_version:03d}", not errors,
                   str(errors))
-    new_repre_id = items[0].representation_id
     tools = [comp.FindTool(name) for name in names]
+    new_repre_id = tools[0].GetData("avalon.representation")
     checker.check(
         "tools store the new representation",
         new_repre_id != repre_id and all(
@@ -158,8 +169,9 @@ def check_tool_case(checker, host, comp, case, repre_ids):
         ),
     )
     update_path = norm(plugin.filepath_from_context(
-        load_context.get_representation_contexts([new_repre_id])[
-            new_repre_id]
+        controller.get_load_context().get_representation_contexts(
+            [new_repre_id]
+        )[new_repre_id]
     ))
     checker.check("tools load the new file", all(
         tool_file(comp, tool) == update_path for tool in tools
@@ -223,15 +235,25 @@ def check_tool_case(checker, host, comp, case, repre_ids):
     checker.check("switched containers listed",
                   all(name in listed for name in switched_names))
 
-    # Remove
-    load_context = LoadContext(host)
-    containers = [load_context.get_container_by_id(name)
-                  for name in switched_names]
-    result = load_context.remove_containers(containers)
-    checker.check("remove", result.success,
-                  str([item.error for item in result.errors]))
+    # Remove with the scene inventory
+    errors = SceneInventoryController(host).remove_containers(switched_names)
+    checker.check("remove", not errors, str(errors))
     left = fusion_session.tool_names(comp) - before
     checker.check("tools removed", not left, str(sorted(left)))
+
+
+def get_inventory_action(name):
+    from ayon_core.pipeline import (
+        discover_inventory_actions,
+        register_inventory_action_path,
+    )
+    from ayon_fusion.api.pipeline import INVENTORY_PATH
+
+    register_inventory_action_path(INVENTORY_PATH)
+    return next(
+        action for action in discover_inventory_actions()
+        if action.__name__ == name
+    )
 
 
 def check_workfile(checker, host, comp, repre_ids):
