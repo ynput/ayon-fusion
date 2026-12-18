@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import collections
+import contextlib
 from copy import deepcopy
 import os
 from typing import Any
@@ -317,13 +318,26 @@ class FusionLoadPlugin(LoadPlugin):
         container's scene identifier. The tool is kept in 'transient_data',
         the record of 'ls()' as 'host_record' for inventory actions. Each
         load operation runs with the comp locked in one undo chunk, see
-        'FusionHost.load_operation'.
+        'operation_scope'.
     """
     skip_discovery = True
     settings_category = "fusion"
 
     def get_comp(self):
         return self.load_context.host.get_current_comp()
+
+    @contextlib.contextmanager
+    def operation_scope(self, operation: str):
+        """Lock the comp in one undo chunk, shared by all Fusion plugins.
+
+        Locking the comp also suppresses dialogs, e.g. for missing files.
+        """
+        comp = self.get_comp()
+        if comp is None:
+            yield
+            return
+        with comp_lock_and_undo_chunk(comp, f"AYON {operation.capitalize()}"):
+            yield
 
     def get_tool(self, container: ContainerItem):
         return container.transient_data["tool"]

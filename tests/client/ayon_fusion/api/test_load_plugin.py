@@ -425,16 +425,19 @@ class TestLoadPlugins(LoadPluginTestCase):
         load_context = LoadContext(self.host)
         container = load_context.get_container_by_id(old_name)
         new_context = make_context("camera", "fbx", "camera")
+        self.comp.calls.clear()
 
         result = load_context.switch_containers(
             "FusionLoadFBXMesh", [(container, new_context)]
         )
 
         self.assertTrue(result.success, [r.error for r in result.errors])
-        # Removing the old container is part of the switch's undo step
+        # Removing the old container through its own plugin is part of the
+        #   switch's undo step
         undo_names = [call[1] for call in self.comp.calls
                       if call[0] == "StartUndo"]
-        self.assertEqual(undo_names[-1:], ["AYON Switch"])
+        self.assertEqual(undo_names, ["AYON Switch"])
+        self.assertEqual(self.comp.count("Lock"), 1)
         new_name = result.containers[0].scene_identifier
         new_tool = self.comp.FindTool(new_name)
         self.assertIsNone(self.comp.FindTool(old_name))
@@ -490,6 +493,16 @@ class TestLoadPlugins(LoadPluginTestCase):
             [tool.Name for tool in self.comp.tools],
             [result.items[0].containers[0].scene_identifier],
         )
+
+    def test_operation_scope_without_a_comp(self):
+        plugin = LoadContext(self.host).get_plugin("FusionLoadSequence")
+
+        with mock.patch.object(sys.modules["__main__"].fusion,
+                               "CurrentComp", None):
+            with plugin.operation_scope("load"):
+                pass
+
+        self.assertEqual(self.comp.calls, [])
 
     def test_containers_cant_switch_to_workfile(self):
         containers = self.load(

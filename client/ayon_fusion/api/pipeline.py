@@ -39,7 +39,6 @@ from ayon_fusion import FUSION_ADDON_ROOT
 
 
 from .lib import (
-    comp_lock_and_undo_chunk,
     get_current_comp,
     get_fusion_module,
     validate_comp_prefs,
@@ -201,19 +200,6 @@ class FusionHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
 
     def get_containers(self):
         return list(ls())
-
-    @contextlib.contextmanager
-    def load_operation(self, operation):
-        """Run a load operation with the comp locked in one undo chunk.
-
-        Locking the comp also suppresses dialogs, e.g. for missing files.
-        """
-        comp = self.get_current_comp()
-        if comp is None:
-            yield
-            return
-        with comp_lock_and_undo_chunk(comp, f"AYON {operation.capitalize()}"):
-            yield
 
     def update_context_data(self, data, changes):
         """Store the publish context data in the current comp."""

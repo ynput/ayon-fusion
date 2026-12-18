@@ -4,7 +4,11 @@ For each tool load plugin: load three copies in one batch, undo and redo
 the load, list the containers twice, list them with the scene inventory's
 controller and select them with its inventory action, update them to
 another version with the controller, switch them and remove them with the
-controller. The workfile loader pastes a workfile. Containers loaded by the legacy sequence loader of a git
+controller. One undo reverts each load, update and switch, redo restores
+it. Fusion's undo doesn't revert data set with 'SetData', so after undoing
+an update the tools load the old files but their container data keeps the
+new representation; the check prints it. The workfile loader pastes a
+workfile. Containers loaded by the legacy sequence loader of a git
 ref are updated and removed by the new plugin.
 
 Uses the representations of 'CASES' in AYON project 'test' and works in
@@ -83,6 +87,39 @@ def tool_file(comp, tool):
     return norm(comp.MapPath(value))
 
 
+def tool_states(comp, names):
+    """File of each tool, None for a missing tool."""
+    states = []
+    for name in names:
+        tool = comp.FindTool(name)
+        states.append(None if tool is None else tool_file(comp, tool))
+    return states
+
+
+def check_undo(checker, comp, label, names, repre_id, before, after):
+    """One undo restores 'before', redo restores 'after'.
+
+    Args:
+        names (list[str]): Tools before the operation.
+        repre_id (str): Representation of the tools before the operation,
+            the check prints whether their data has it after the undo.
+        before (Callable[[], bool]): Checks the state before the operation.
+        after (Callable[[], bool]): Checks the state after the operation.
+
+    """
+    comp.Undo(1)
+    checker.check(f"one undo reverts the {label}", before())
+    reverted = all(
+        (tool := comp.FindTool(name)) is not None
+        and tool.GetData("avalon.representation") == repre_id
+        for name in names
+    )
+    print(f"  NOTE representation data reverted by the undo: {reverted}",
+          flush=True)
+    comp.Redo(1)
+    checker.check(f"redo restores the {label}", after())
+
+
 def check_tool_case(checker, host, comp, case, repre_ids):
     from ayon_core.pipeline.load import LoadContext
     from ayon_core.tools.sceneinventory import SceneInventoryController
@@ -156,6 +193,7 @@ def check_tool_case(checker, host, comp, case, repre_ids):
                   selected == set(names), str(sorted(selected)))
 
     # Update with the scene inventory
+    loaded = tool_states(comp, names)
     errors = controller.update_containers(names, [update_version] * 3)
     checker.check(f"update to v{update_version:03d}", not errors,
                   str(errors))
@@ -176,6 +214,12 @@ def check_tool_case(checker, host, comp, case, repre_ids):
     checker.check("tools load the new file", all(
         tool_file(comp, tool) == update_path for tool in tools
     ), update_path)
+    updated = tool_states(comp, names)
+    check_undo(
+        checker, comp, "update", names, repre_id,
+        lambda: tool_states(comp, names) == loaded,
+        lambda: tool_states(comp, names) == updated,
+    )
 
     # Switch, with a tool downstream of the first container
     downstream = None
@@ -191,6 +235,7 @@ def check_tool_case(checker, host, comp, case, repre_ids):
     switch_context = load_context.get_representation_contexts(
         [switch_repre_id]
     )[switch_repre_id]
+    before_switch = tool_states(comp, names)
     result = load_context.switch_containers(
         switch_id, [(container, switch_context) for container in containers]
     )
@@ -212,6 +257,23 @@ def check_tool_case(checker, host, comp, case, repre_ids):
         and tool.GetData("avalon.loader") == switch_id
         for name in switched_names
     ), str(switched_names))
+    switched_states = tool_states(comp, switched_names)
+    new_names = set(switched_names) - set(names)
+
+    def switch_reverted():
+        if downstream is not None:
+            connected = downstream.SceneInput1.GetConnectedOutput()
+            if connected is None or connected.GetTool().Name != names[0]:
+                return False
+        return (
+            tool_states(comp, names) == before_switch
+            and all(comp.FindTool(name) is None for name in new_names)
+        )
+
+    check_undo(
+        checker, comp, "switch", names, new_repre_id, switch_reverted,
+        lambda: tool_states(comp, switched_names) == switched_states,
+    )
     if switch_id != identifier:
         gone = all(comp.FindTool(name) is None for name in names)
         checker.check("old tools removed", gone)
