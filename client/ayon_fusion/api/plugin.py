@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import collections
 from copy import deepcopy
 import os
+from typing import Any
 
 from ayon_fusion.api import (
     get_current_comp,
@@ -29,7 +31,7 @@ from ayon_core.pipeline.load import (
 from ayon_core.pipeline.template_data import get_template_data
 from ayon_core.pipeline.workfile import get_workdir
 
-from .pipeline import imprint_container, parse_container
+from .pipeline import imprint_container, ls, parse_container
 
 # Position for 'comp.AddTool' to let Fusion find a free place for the tool
 AUTO_POSITION = -32768
@@ -312,9 +314,10 @@ class FusionLoadPlugin(LoadPlugin):
     """Base class for Fusion load plugins.
 
     A container is one tool in the current comp, the tool's name is the
-        container's scene identifier and its record holds the tool as
-        '_tool'. Each load operation runs with the comp locked in one undo
-        chunk, see 'FusionHost.load_operation'.
+        container's scene identifier. The tool is kept in 'transient_data',
+        the record of 'ls()' as 'host_record' for inventory actions. Each
+        load operation runs with the comp locked in one undo chunk, see
+        'FusionHost.load_operation'.
     """
     skip_discovery = True
     settings_category = "fusion"
@@ -323,12 +326,38 @@ class FusionLoadPlugin(LoadPlugin):
         return self.load_context.host.get_current_comp()
 
     def get_tool(self, container: ContainerItem):
-        return container["_tool"]
+        return container.transient_data["tool"]
+
+    def collect_containers(self) -> list[ContainerItem]:
+        data = self.load_context.collection_shared_data
+        records_by_loader = data.get("fusion_containers")
+        if records_by_loader is None:
+            records_by_loader = collections.defaultdict(list)
+            for record in ls():
+                records_by_loader[record["loader"]].append(record)
+            data["fusion_containers"] = records_by_loader
+        return [
+            self.container_from_record(record)
+            for record in records_by_loader.get(self.identifier, [])
+        ]
+
+    def container_from_record(self, record: dict[str, Any]) -> ContainerItem:
+        """Container of a tool, as 'parse_container' reads it."""
+        return ContainerItem(
+            load_plugin_identifier=self.identifier,
+            scene_identifier=record["objectName"],
+            project_name=(
+                record.get("project_name")
+                or self.load_context.get_project_name()
+            ),
+            representation_id=record["representation"],
+            label=record["name"],
+            namespace=record["namespace"],
+            transient_data={"host_record": record, "tool": record["_tool"]},
+        )
 
     def container_from_tool(self, tool) -> ContainerItem:
-        return self.load_context.container_from_host_record(
-            parse_container(tool)
-        )
+        return self.container_from_record(parse_container(tool))
 
     def containerise(
         self, tool, context: RepresentationContext

@@ -176,6 +176,7 @@ class FakeComp:
         return next((tool for tool in self.tools if tool.Name == name), None)
 
     def GetToolList(self, selected, tool_type=None):
+        self.calls.append(("GetToolList", selected, tool_type))
         return {
             float(index): tool
             for index, tool in enumerate(self.tools, start=1)
@@ -323,21 +324,26 @@ class TestLoadPlugins(LoadPluginTestCase):
             [(x, y + index) for index in range(4)],
         )
 
-    def test_containers_from_records(self):
+    def test_listed_containers(self):
         context = make_context("cache", "abc", "pointcache")
         containers = self.load("FusionLoadAlembicMesh", [context])
         tool = self.comp.FindTool(containers[0].scene_identifier)
+        self.load("FusionLoadUSD", [make_context("usdMain", "usd", "usd")])
 
-        records = self.host.get_containers()
-        self.assertIs(records[0]["_tool"], tool)
+        self.comp.calls.clear()
         listed = LoadContext(self.host).get_containers()
+        # One scan of the comp for all Fusion load plugins
+        self.assertEqual(self.comp.count("GetToolList"), 1)
         listed_again = LoadContext(self.host).get_containers()
 
-        self.assertEqual(list(listed), [tool.Name])
-        self.assertEqual(list(listed_again), [tool.Name])
+        self.assertEqual(list(listed), list(listed_again))
         container = listed[tool.Name]
         self.assertEqual(container.load_plugin_identifier,
                          "FusionLoadAlembicMesh")
+        self.assertIs(container.transient_data["tool"], tool)
+        # Inventory actions and legacy loaders get the record of 'ls'
+        self.assertIs(container.transient_data["host_record"]["_tool"], tool)
+        self.assertEqual(container.scene_data, {})
         self.assertEqual(container.representation_id, context.representation_id)
         self.assertEqual(tool.GetData("avalon.loader"),
                          "FusionLoadAlembicMesh")
@@ -345,16 +351,14 @@ class TestLoadPlugins(LoadPluginTestCase):
         self.assertEqual(tool["Filename"].value,
                          context.representation_entity["attrib"]["path"])
 
-    def test_update_container_from_host_record(self):
+    def test_update_listed_container(self):
         containers = self.load(
             "FusionLoadFBXMesh", [make_context("camera", "fbx", "camera")]
         )
         name = containers[0].scene_identifier
         new_context = make_context("camera", "fbx", "camera")
         load_context = LoadContext(self.host)
-        container = load_context.container_from_host_record(
-            self.host.get_containers()[0]
-        )
+        container = load_context.get_container_by_id(name)
 
         result = load_context.change_representations(
             [(container, new_context)]

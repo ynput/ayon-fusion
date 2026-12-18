@@ -141,13 +141,9 @@ def check_tool_case(checker, host, comp, case, repre_ids):
     checker.check("scene identifiers stable across listings",
                   set(listed) == set(listed_again))
 
-    # Update like the scene inventory: containers from host records
-    records = {
-        record["objectName"]: record for record in host.get_containers()
-    }
+    # Update like the scene inventory: containers of a new listing
     load_context = LoadContext(host)
-    items = [load_context.container_from_host_record(records[name])
-             for name in names]
+    items = [load_context.get_container_by_id(name) for name in names]
     result = load_context.update_containers(items, update_version)
     errors = [item.error for item in result.errors]
     checker.check(f"update to v{update_version:03d}", result.success,

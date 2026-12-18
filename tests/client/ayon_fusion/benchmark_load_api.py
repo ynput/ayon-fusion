@@ -155,8 +155,7 @@ def bench_new(timings, host, comp, identifier, context, update_context,
 
     def update_as_inventory():
         inventory_context = LoadContext(host)
-        items = [inventory_context.container_from_host_record(record)
-                 for record in host.get_containers()]
+        items = list(inventory_context.get_containers().values())
         return inventory_context.update_containers(
             items, context.version_entity["version"]
         )
