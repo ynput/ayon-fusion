@@ -1,5 +1,7 @@
 import pyblish.api
 
+from ayon_core.pipeline import KnownPublishError
+
 
 class CollectInstanceData(pyblish.api.InstancePlugin):
     """Collect Fusion saver instances
@@ -27,10 +29,11 @@ class CollectInstanceData(pyblish.api.InstancePlugin):
 
         # get folder frame ranges to all instances
         # render product type instances `current_context` render target
-        start = context.data["frameStart"]
-        end = context.data["frameEnd"]
-        handle_start = context.data["handleStart"]
-        handle_end = context.data["handleEnd"]
+        frame_data = self.get_context_frame_data(instance)
+        start = frame_data["frameStart"]
+        end = frame_data["frameEnd"]
+        handle_start = int(frame_data["handleStart"] or 0)
+        handle_end = int(frame_data["handleEnd"] or 0)
         start_with_handle = start - handle_start
         end_with_handle = end + handle_end
 
@@ -107,3 +110,22 @@ class CollectInstanceData(pyblish.api.InstancePlugin):
         if instance.data.get("review", False):
             self.log.debug("Adding review family..")
             instance.data["families"].append("review")
+
+    def get_context_frame_data(self, instance) -> dict:
+        """Return the frame range attributes of the instance's context.
+
+        These are the attributes of the instance's own task, or of its folder
+        when it has no task, so an instance that targets another folder or
+        task than the current context gets that one's frame range. Core's
+        'CollectInstanceEntities' already collected those entities.
+        """
+        entity = (
+            instance.data.get("taskEntity")
+            or instance.data.get("folderEntity")
+        )
+        if not entity:
+            raise KnownPublishError(
+                f"Folder '{instance.data.get('folderPath')}' of instance"
+                f" '{instance}' not found."
+            )
+        return entity["attrib"]
