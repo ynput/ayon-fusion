@@ -392,85 +392,6 @@ class TestLoadPlugins(LoadPluginTestCase):
         self.assertEqual(result.containers[0].scene_identifier, "renderOther")
         self.assertEqual(list(load_context.get_containers()), ["renderOther"])
 
-    def test_switch_to_other_product_renames_the_tool(self):
-        containers = self.load(
-            "FusionLoadSequence", [make_context("renderMain", "exr", "render")]
-        )
-        load_context = LoadContext(self.host)
-        container = load_context.get_container_by_id(
-            containers[0].scene_identifier
-        )
-        new_context = make_context("renderOther", "exr", "render")
-
-        result = load_context.switch_containers(
-            "FusionLoadSequence", [(container, new_context)]
-        )
-
-        self.assertTrue(result.success, [r.error for r in result.errors])
-        switched = result.containers[0]
-        self.assertEqual(switched.scene_identifier, "renderOther")
-        self.assertEqual(switched.representation_id,
-                         new_context.representation_id)
-        self.assertEqual(list(load_context.get_containers()), ["renderOther"])
-
-    def test_switch_other_plugin_replaces_the_tool_in_place(self):
-        containers = self.load(
-            "FusionLoadAlembicMesh",
-            [make_context("cache", "abc", "pointcache")],
-        )
-        old_name = containers[0].scene_identifier
-        old_tool = self.comp.FindTool(old_name)
-        merge = self.comp.AddTool("Merge3D", 5, 5)
-        merge.SceneInput1.ConnectTo(old_tool.FindMainOutput(1))
-        load_context = LoadContext(self.host)
-        container = load_context.get_container_by_id(old_name)
-        new_context = make_context("camera", "fbx", "camera")
-        self.comp.calls.clear()
-
-        result = load_context.switch_containers(
-            "FusionLoadFBXMesh", [(container, new_context)]
-        )
-
-        self.assertTrue(result.success, [r.error for r in result.errors])
-        # Removing the old container through its own plugin is part of the
-        #   switch's undo step
-        undo_names = [call[1] for call in self.comp.calls
-                      if call[0] == "StartUndo"]
-        self.assertEqual(undo_names, ["AYON Switch"])
-        self.assertEqual(self.comp.count("Lock"), 1)
-        new_name = result.containers[0].scene_identifier
-        new_tool = self.comp.FindTool(new_name)
-        self.assertIsNone(self.comp.FindTool(old_name))
-        self.assertEqual(new_tool.ID, "SurfaceFBXMesh")
-        self.assertEqual(self.comp.positions[new_name], (0, 0))
-        self.assertIs(merge.SceneInput1.connected_output.tool, new_tool)
-        self.assertEqual(
-            {tool.ID for tool in self.comp.tools},
-            {"SurfaceFBXMesh", "Merge3D"},
-        )
-
-    def test_batch_tool_replacing_a_container_takes_its_place(self):
-        old = self.load(
-            "FusionLoadAlembicMesh",
-            [make_context("cache", "abc", "pointcache")],
-        )[0]
-        self.comp.positions[old.scene_identifier] = (7, 7)
-        contexts = [make_context("camera", "fbx", "camera")
-                    for _ in range(3)]
-        items = [LoadItem(contexts[0]),
-                 LoadItem(contexts[1], replaces=old),
-                 LoadItem(contexts[2])]
-
-        result = LoadContext(self.host).load_representations(
-            "FusionLoadFBXMesh", items
-        )
-
-        self.assertTrue(result.success, [r.error for r in result.errors])
-        positions = [self.comp.positions[c.scene_identifier]
-                     for c in result.containers]
-        x, y = positions[0]
-        self.assertEqual(positions[1:], [(7, 7), (x, y + 1)])
-
     def test_failed_item_removes_its_tool(self):
         good = make_context("cache", "abc", "pointcache")
         bad = make_context("cache", "abc", "pointcache")
@@ -503,19 +424,6 @@ class TestLoadPlugins(LoadPluginTestCase):
                 pass
 
         self.assertEqual(self.comp.calls, [])
-
-    def test_containers_cant_switch_to_workfile(self):
-        containers = self.load(
-            "FusionLoadUSD", [make_context("usdMain", "usd", "usd")]
-        )
-        load_context = LoadContext(self.host)
-        container = load_context.get_container_by_id(
-            containers[0].scene_identifier
-        )
-
-        self.assertFalse(
-            load_context.can_switch_container("FusionLoadWorkfile", container)
-        )
 
 
 if __name__ == "__main__":

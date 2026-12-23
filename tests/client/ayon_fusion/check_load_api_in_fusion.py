@@ -3,9 +3,10 @@
 For each tool load plugin: load three copies in one batch, undo and redo
 the load, list the containers twice, list them with the scene inventory's
 controller and select them with its inventory action, update them to
-another version with the controller, switch them and remove them with the
-controller. One undo reverts each load, update and switch, redo restores
-it. Fusion's undo doesn't revert data set with 'SetData', so after undoing
+another version with the controller, update them to another
+representation and to another product with 'change_representations' and
+remove them with the controller. One undo reverts each load and update,
+redo restores it. Fusion's undo doesn't revert data set with 'SetData', so after undoing
 an update the tools load the old files but their container data keeps the
 new representation; the check prints it. The workfile loader pastes a
 workfile. Containers loaded by the legacy sequence loader of a git
@@ -27,34 +28,37 @@ import traceback
 
 import fusion_session
 
-# Load plugin, representation to load, version to update to and the
-#   plugin and representation to switch to.
+# Load plugin, representation to load, version to update to, another
+#   representation of that version to update to and another product to
+#   update to.
 CASES = [
     (
         "FusionLoadSequence",
         ("/apps/fusion", "renderCompositingMain", 1, "exr"),
         23,
-        ("FusionLoadSequence",
-         ("/apps/fusion", "renderCompositingShort", 39, "exr")),
+        "h264_exr",
+        ("/apps/fusion", "renderCompositingShort", 39, "exr"),
     ),
     (
         "FusionLoadAlembicMesh",
         ("/apps/maya", "pointcacheMain", 11, "abc"),
         12,
-        ("FusionLoadFBXMesh", ("/apps/blender", "cameraMain", 3, "fbx")),
+        None,
+        ("/apps/maya", "pointcacheNewProduct", 1, "abc"),
     ),
     (
         "FusionLoadFBXMesh",
         ("/apps/blender", "cameraMain", 3, "fbx"),
         4,
-        ("FusionLoadFBXMesh",
-         ("/sweep/ayon-blender/fbx_maya_179", "modelMayaFbx", 1, "fbx")),
+        None,
+        ("/sweep/ayon-blender/fbx_maya_179", "modelMayaFbx", 1, "fbx"),
     ),
     (
         "FusionLoadUSD",
         ("/apps/maya", "modelMain", 3, "usd"),
         4,
-        ("FusionLoadUSD", ("/apps/maya", "usdMain", 1, "usd")),
+        None,
+        ("/apps/maya", "usdMain", 1, "usd"),
     ),
 ]
 WORKFILE = ("/apps/fusion", "workfileCompositing", 1, "comp")
@@ -120,11 +124,55 @@ def check_undo(checker, comp, label, names, repre_id, before, after):
     checker.check(f"redo restores the {label}", after())
 
 
+def check_change(checker, host, comp, plugin, names, repre_id, label):
+    """Update containers to a representation with 'change_representations'.
+
+    Returns:
+        list[str]: Names of the tools after the update.
+
+    """
+    from ayon_core.pipeline.load import LoadContext
+
+    load_context = LoadContext(host)
+    containers = [load_context.get_container_by_id(name) for name in names]
+    old_repre_id = containers[0].representation_id
+    context = load_context.get_representation_contexts([repre_id])[repre_id]
+    before = tool_states(comp, names)
+    result = load_context.change_representations(
+        [(container, context) for container in containers]
+    )
+    checker.check(label, result.success,
+                  str([item.error for item in result.errors]))
+    new_names = [container.scene_identifier for container in result.containers]
+    path = norm(plugin.filepath_from_context(context))
+    checker.check(f"tools load the {label}", all(
+        (tool := comp.FindTool(name)) is not None
+        and tool_file(comp, tool) == path
+        and tool.GetData("avalon.representation") == repre_id
+        for name in new_names
+    ), f"{new_names} {path}")
+    after = tool_states(comp, new_names)
+    check_undo(
+        checker, comp, label, names, old_repre_id,
+        lambda: tool_states(comp, names) == before and all(
+            comp.FindTool(name) is None
+            for name in set(new_names) - set(names)
+        ),
+        lambda: tool_states(comp, new_names) == after,
+    )
+    listed = LoadContext(host).get_containers()
+    checker.check(f"containers listed after the {label}", all(
+        name in listed and listed[name].representation_id == repre_id
+        for name in new_names
+    ))
+    return new_names
+
+
 def check_tool_case(checker, host, comp, case, repre_ids):
     from ayon_core.pipeline.load import LoadContext
     from ayon_core.tools.sceneinventory import SceneInventoryController
 
-    identifier, spec, update_version, (switch_id, switch_spec) = case
+    identifier, spec, update_version, other_repre, other_spec = case
     print(f"== {identifier}", flush=True)
     load_context = LoadContext(host)
     plugin = load_context.get_plugin(identifier)
@@ -221,84 +269,16 @@ def check_tool_case(checker, host, comp, case, repre_ids):
         lambda: tool_states(comp, names) == updated,
     )
 
-    # Switch, with a tool downstream of the first container
-    downstream = None
-    if switch_id != identifier:
-        comp.Lock()
-        downstream = comp.AddTool("Merge3D", positions[0][1] + 2,
-                                  positions[0][2])
-        downstream.SceneInput1.ConnectTo(tools[0].FindMainOutput(1))
-        comp.Unlock()
-    load_context = LoadContext(host)
-    containers = [load_context.get_container_by_id(name) for name in names]
-    switch_repre_id = repre_ids[switch_spec]
-    switch_context = load_context.get_representation_contexts(
-        [switch_repre_id]
-    )[switch_repre_id]
-    before_switch = tool_states(comp, names)
-    result = load_context.switch_containers(
-        switch_id, [(container, switch_context) for container in containers]
-    )
-    errors = [item.error for item in result.errors]
-    checker.check(f"switch to {switch_id} {switch_spec[1]}", result.success,
-                  str(errors))
-    switched = result.containers
-    switch_plugin = load_context.get_plugin(switch_id)
-    checker.check("switched containers point to the new representation", all(
-        container.representation_id == switch_repre_id
-        and container.load_plugin_identifier == switch_id
-        for container in switched
-    ))
-    switched_names = [container.scene_identifier for container in switched]
-    checker.check("switched tools exist", all(
-        (tool := comp.FindTool(name)) is not None
-        and tool.ID == switch_plugin.tool_type
-        and tool.GetData("avalon.representation") == switch_repre_id
-        and tool.GetData("avalon.loader") == switch_id
-        for name in switched_names
-    ), str(switched_names))
-    switched_states = tool_states(comp, switched_names)
-    new_names = set(switched_names) - set(names)
-
-    def switch_reverted():
-        if downstream is not None:
-            connected = downstream.SceneInput1.GetConnectedOutput()
-            if connected is None or connected.GetTool().Name != names[0]:
-                return False
-        return (
-            tool_states(comp, names) == before_switch
-            and all(comp.FindTool(name) is None for name in new_names)
-        )
-
-    check_undo(
-        checker, comp, "switch", names, new_repre_id, switch_reverted,
-        lambda: tool_states(comp, switched_names) == switched_states,
-    )
-    if switch_id != identifier:
-        gone = all(comp.FindTool(name) is None for name in names)
-        checker.check("old tools removed", gone)
-        new_positions = [
-            flow.GetPosTable(comp.FindTool(name)) for name in switched_names
-        ]
-        checker.check(
-            "new tools in place of the old ones",
-            all(abs(new[1] - old[1]) < 0.1 and abs(new[2] - old[2]) < 0.1
-                for new, old in zip(new_positions, positions)),
-            str(new_positions),
-        )
-        connected = downstream.SceneInput1.GetConnectedOutput()
-        checker.check(
-            "downstream tool connected to the new tool",
-            connected is not None
-            and connected.GetTool().Name == switched_names[0],
-        )
-        downstream.Delete()
-    listed = LoadContext(host).get_containers()
-    checker.check("switched containers listed",
-                  all(name in listed for name in switched_names))
+    # Updates to another representation and to another product
+    if other_repre:
+        repre_spec = spec[:2] + (update_version, other_repre)
+        names = check_change(checker, host, comp, plugin, names,
+                             repre_ids[repre_spec], f"update to {other_repre}")
+    names = check_change(checker, host, comp, plugin, names,
+                         repre_ids[other_spec], f"update to {other_spec[1]}")
 
     # Remove with the scene inventory
-    errors = SceneInventoryController(host).remove_containers(switched_names)
+    errors = SceneInventoryController(host).remove_containers(names)
     checker.check("remove", not errors, str(errors))
     left = fusion_session.tool_names(comp) - before
     checker.check("tools removed", not left, str(sorted(left)))
@@ -332,15 +312,6 @@ def check_workfile(checker, host, comp, repre_ids):
     pasted = fusion_session.tool_names(comp) - before
     checker.check("tools pasted", bool(pasted), str(sorted(pasted)))
     checker.check("no container", not result.containers)
-    any_container = next(iter(LoadContext(host).get_containers().values()),
-                         None)
-    if any_container is not None:
-        checker.check(
-            "containers can't be switched to it",
-            not load_context.can_switch_container(
-                "FusionLoadWorkfile", any_container
-            ),
-        )
     fusion_session.delete_tools(comp, pasted)
 
 
@@ -403,8 +374,11 @@ def main():
     args = parser.parse_args()
     host, comp = fusion_session.setup(args)
 
-    specs = [case[1] for case in CASES] + [case[3][1] for case in CASES]
-    specs.append(WORKFILE)
+    specs = [WORKFILE]
+    for _, spec, version, other_repre, other_spec in CASES:
+        specs.extend([spec, other_spec])
+        if other_repre:
+            specs.append(spec[:2] + (version, other_repre))
     repre_ids = fusion_session.get_representation_ids(args.project, specs)
 
     checker = Checker()

@@ -38,12 +38,6 @@ from .pipeline import imprint_container, ls, parse_container
 AUTO_POSITION = -32768
 
 
-def get_position(frame, tool) -> tuple[float, float]:
-    """Position of a tool in the flow of a frame."""
-    position = frame.FlowView.GetPosTable(tool)
-    return position[1], position[2]
-
-
 class GenericCreateSaver(Creator):
     skip_discovery = True
     default_variants = ["Main", "Mask"]
@@ -402,8 +396,6 @@ class ToolLoadPlugin(FusionLoadPlugin):
     The path is set on the tool's 'file_input'. Fusion finds a free place
         for the first tool of a batch, the others are put below it: letting
         Fusion place each tool is about ten times slower than placing it.
-        A tool that replaces a container in a switch takes the old tool's
-        place and its outputs.
     """
     skip_discovery = True
     tool_type: str = ""
@@ -411,40 +403,33 @@ class ToolLoadPlugin(FusionLoadPlugin):
 
     def get_tool(self, container: ContainerItem):
         tool = super().get_tool(container)
-        if (
-            container.load_plugin_identifier == self.identifier
-            and tool.ID != self.tool_type
-        ):
+        if tool.ID != self.tool_type:
             raise LoadError(
                 f"Tool '{container.scene_identifier}' is not a"
                 f" {self.tool_type}"
             )
         return tool
 
-    def add_tools(self, items: list[LoadItem]) -> list:
-        """Add a tool for each item."""
+    def add_tools(self, count: int) -> list:
+        """Add 'count' tools of 'tool_type'."""
         comp = self.get_comp()
+        first = comp.AddTool(self.tool_type, AUTO_POSITION, AUTO_POSITION)
         frame = comp.CurrentFrame
-        tools = []
-        first = position = None
-        for item in items:
-            x = y = AUTO_POSITION
-            if frame is not None and item.replaces is not None:
-                x, y = get_position(frame, self.get_tool(item.replaces))
-            elif frame is not None and first is not None:
-                if position is None:
-                    position = get_position(frame, first)
-                position = (position[0], position[1] + 1)
-                x, y = position
-            tool = comp.AddTool(self.tool_type, x, y)
-            if first is None and item.replaces is None:
-                first = tool
-            tools.append(tool)
-        return tools
+        if count == 1 or frame is None:
+            return [first] + [
+                comp.AddTool(self.tool_type, AUTO_POSITION, AUTO_POSITION)
+                for _ in range(count - 1)
+            ]
+        position = frame.FlowView.GetPosTable(first)
+        x, y = position[1], position[2]
+        return [first] + [
+            comp.AddTool(self.tool_type, x, y + index)
+            for index in range(1, count)
+        ]
 
     def load(self, items: list[LoadItem]) -> list[LoadItemResult]:
         results = []
-        for item, tool in zip(items, self.add_tools(items)):
+        for item, tool in zip(items, self.add_tools(len(items))):
             try:
                 containers = [self._load_tool(tool, item)]
                 results.append(LoadItemResult(item, containers))
@@ -455,17 +440,10 @@ class ToolLoadPlugin(FusionLoadPlugin):
 
     def _load_tool(self, tool, item: LoadItem) -> ContainerItem:
         try:
-            container = self.load_tool(tool, item)
+            return self.load_tool(tool, item)
         except Exception:
             tool.Delete()
             raise
-        if item.replaces is not None:
-            old_output = self.get_tool(item.replaces).FindMainOutput(1)
-            new_output = tool.FindMainOutput(1)
-            if old_output is not None and new_output is not None:
-                for tool_input in old_output.GetConnectedInputs().values():
-                    tool_input.ConnectTo(new_output)
-        return container
 
     def load_tool(self, tool, item: LoadItem) -> ContainerItem:
         """Set up a new tool for the item and containerise it."""

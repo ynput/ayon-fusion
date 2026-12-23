@@ -23,7 +23,3 @@ class FusionLoadWorkfile(FusionLoadPlugin):
         path = self.filepath_from_context(item.context)
         self.get_comp().Paste(get_bmd_library().readfile(path))
         return []
-
-    def can_switch_container(self, container):
-        # Pasted tools are no container to switch to
-        return False
