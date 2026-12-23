@@ -32,30 +32,14 @@ TIME_UNDEFINED = -1000000000.0
 
 
 class FakeInput:
-    def __init__(self, tool, name):
-        self.tool = tool
-        self.name = name
+    def __init__(self):
         self.value = 0
-        self.connected_inputs = []
-        self.connected_output = None
 
     def __getitem__(self, time):
         return self.value
 
     def __setitem__(self, time, value):
         self.value = value
-
-    def GetConnectedInputs(self):
-        return {
-            index: tool_input
-            for index, tool_input in enumerate(self.connected_inputs, 1)
-        }
-
-    def ConnectTo(self, output):
-        if self.connected_output is not None:
-            self.connected_output.connected_inputs.remove(self)
-        self.connected_output = output
-        output.connected_inputs.append(self)
 
 
 class FakeTool:
@@ -65,7 +49,6 @@ class FakeTool:
         self.Name = name
         self._data = {}
         self._inputs = {}
-        self._output = FakeInput(self, "Output")
 
     def __getitem__(self, name):
         return self._get_input(name)
@@ -80,11 +63,8 @@ class FakeTool:
 
     def _get_input(self, name):
         if name not in self._inputs:
-            self._inputs[name] = FakeInput(self, name)
+            self._inputs[name] = FakeInput()
         return self._inputs[name]
-
-    def GetInput(self, name):
-        return self._get_input(name).value
 
     def Comp(self):
         return self._comp
@@ -110,9 +90,6 @@ class FakeTool:
     def SetAttrs(self, attrs):
         if "TOOLS_Name" in attrs:
             self._comp.rename(self, attrs["TOOLS_Name"])
-
-    def FindMainOutput(self, index):
-        return self._output
 
     def Delete(self):
         self._comp.calls.append(("Delete", self.Name))
@@ -297,7 +274,7 @@ class TestLoadPlugins(LoadPluginTestCase):
         ):
             self.assertEqual(type(plugins[identifier]).__name__, identifier)
 
-    def test_load_batch_is_one_locked_undo_chunk(self):
+    def test_load_is_one_locked_undo_chunk(self):
         contexts = [make_context("renderMain", "exr", "render")
                     for _ in range(5)]
 
@@ -347,7 +324,8 @@ class TestLoadPlugins(LoadPluginTestCase):
         # Inventory actions and legacy loaders get the record of 'ls'
         self.assertIs(container.transient_data["host_record"]["_tool"], tool)
         self.assertEqual(container.scene_data, {})
-        self.assertEqual(container.representation_id, context.representation_id)
+        self.assertEqual(container.representation_id,
+                         context.representation_id)
         self.assertEqual(tool.GetData("avalon.loader"),
                          "FusionLoadAlembicMesh")
         self.assertEqual(tool.GetData("avalon.namespace"), "sh010")

@@ -36,8 +36,7 @@ def count_scans():
         return original()
 
     pipeline.ls = ls
-    if hasattr(plugin, "ls"):
-        plugin.ls = ls
+    plugin.ls = ls
     return calls
 
 

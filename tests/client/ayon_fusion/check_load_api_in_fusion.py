@@ -1,16 +1,16 @@
 """Check the load plugins in a running Fusion with published data.
 
-For each tool load plugin: load three copies in one batch, undo and redo
-the load, list the containers twice, list them with the scene inventory's
-controller and select them with its inventory action, update them to
-another version with the controller, update them to another
-representation and to another product with 'change_representations' and
-remove them with the controller. One undo reverts each load and update,
-redo restores it. Fusion's undo doesn't revert data set with 'SetData', so after undoing
-an update the tools load the old files but their container data keeps the
-new representation; the check prints it. The workfile loader pastes a
-workfile. Containers loaded by the legacy sequence loader of a git
-ref are updated and removed by the new plugin.
+For each tool load plugin: load three copies in one batch, list the
+containers twice, list them with the scene inventory's controller and
+select them with its inventory action, update them to another version with
+the controller, update them to another representation and to another
+product with 'change_representations' and remove them with the controller.
+One undo reverts each load and update, redo restores it. Fusion's undo
+doesn't revert data set with 'SetData': after undoing an update the tools
+load the old files, but their container data keeps the new representation;
+the check prints whether it was reverted. The workfile loader pastes a
+workfile. Containers loaded by the legacy sequence loader of a git ref are
+updated and removed by the new plugin.
 
 Uses the representations of 'CASES' in AYON project 'test' and works in
 Fusion's current comp, which must be unsaved. Tools it creates are deleted.

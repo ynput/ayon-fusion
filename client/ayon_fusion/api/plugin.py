@@ -387,8 +387,9 @@ class FusionLoadPlugin(LoadPlugin):
 
         Returns:
             list[ContainerItem] | None: The container made again from the
-                tool when the update changed its product or folder, which
-                name the container. None when it was updated in place.
+                tool when the update changed its product or folder, so its
+                label and namespace are new. None when it was updated in
+                place.
 
         """
         tool.SetData("avalon.representation", context.representation_id)
@@ -446,19 +447,14 @@ class ToolLoadPlugin(FusionLoadPlugin):
         results = []
         for item, tool in zip(items, self.add_tools(len(items))):
             try:
-                containers = [self._load_tool(tool, item)]
-                results.append(LoadItemResult(item, containers))
+                containers = [self.load_tool(tool, item)]
             except Exception as exc:
+                tool.Delete()
                 self.log.warning("Load failed", exc_info=True)
                 results.append(LoadItemResult.from_exception(item, exc))
+                continue
+            results.append(LoadItemResult(item, containers))
         return results
-
-    def _load_tool(self, tool, item: LoadItem) -> ContainerItem:
-        try:
-            return self.load_tool(tool, item)
-        except Exception:
-            tool.Delete()
-            raise
 
     def load_tool(self, tool, item: LoadItem) -> ContainerItem:
         """Set up a new tool for the item and containerise it."""

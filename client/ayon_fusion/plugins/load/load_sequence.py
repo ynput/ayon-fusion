@@ -140,7 +140,6 @@ class FusionLoadSequence(ToolLoadPlugin):
     icon = {"type": "awesome-font", "name": "fa.code-fork", "color": "orange"}
 
     tool_type = "Loader"
-    file_input = "Clip"
 
     def load_tool(self, tool, item):
         context = item.context
