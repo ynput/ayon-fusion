@@ -20,7 +20,6 @@ def main(env):
     # Before 'install_host', so its logs don't show as errors in console
     install_log_handler()
 
-    # activate resolve from pype
     install_host(FusionHost())
 
     log = Logger.get_logger(__name__)
