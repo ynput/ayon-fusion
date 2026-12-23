@@ -18,7 +18,7 @@ class FusionLoadWorkfile(FusionLoadPlugin):
     order = -10
     icon = {"type": "awesome-font", "name": "fa.code-fork", "color": "orange"}
 
-    def load(self, item):
+    def _load_representation(self, item):
         # Paste the content of the file into the current comp
         path = self.filepath_from_context(item.context)
         self.get_comp().Paste(get_bmd_library().readfile(path))

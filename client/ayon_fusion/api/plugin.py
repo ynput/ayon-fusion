@@ -392,7 +392,7 @@ class FusionLoadPlugin(LoadPlugin):
         tool.SetData("avalon.representation", context.representation_id)
         tool.SetData("avalon.project_name", context.project_name)
 
-    def remove(self, container: ContainerItem) -> None:
+    def _remove_container(self, container: ContainerItem) -> None:
         self.get_tool(container).Delete()
 
 
@@ -442,10 +442,7 @@ class ToolLoadPlugin(FusionLoadPlugin):
             tools.append(tool)
         return tools
 
-    def load(self, item: LoadItem) -> list[ContainerItem]:
-        return [self._load_tool(self.add_tools([item])[0], item)]
-
-    def load_batch(self, items: list[LoadItem]) -> list[LoadItemResult]:
+    def load(self, items: list[LoadItem]) -> list[LoadItemResult]:
         results = []
         for item, tool in zip(items, self.add_tools(items)):
             try:
@@ -476,7 +473,7 @@ class ToolLoadPlugin(FusionLoadPlugin):
         tool[self.file_input] = self.filepath_from_context(context)
         return self.containerise(tool, context)
 
-    def update(
+    def _update_container(
         self, container: ContainerItem, context: RepresentationContext
     ) -> None:
         tool = self.get_tool(container)

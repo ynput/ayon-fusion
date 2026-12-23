@@ -159,7 +159,7 @@ class FusionLoadSequence(ToolLoadPlugin):
 
         return self.containerise(tool, context)
 
-    def update(self, container, context):
+    def _update_container(self, container, context):
         """Update the Loader's path
 
         Fusion automatically tries to reset some variables when changing
