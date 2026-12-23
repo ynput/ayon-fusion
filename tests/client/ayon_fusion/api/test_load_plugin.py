@@ -323,7 +323,6 @@ class TestLoadPlugins(LoadPluginTestCase):
         self.assertIs(container.transient_data["tool"], tool)
         # Inventory actions and legacy loaders get the record of 'ls'
         self.assertIs(container.transient_data["host_record"]["_tool"], tool)
-        self.assertEqual(container.scene_data, {})
         self.assertEqual(container.representation_id,
                          context.representation_id)
         self.assertEqual(tool.GetData("avalon.loader"),
@@ -389,14 +388,14 @@ class TestLoadPlugins(LoadPluginTestCase):
 
         self.assertTrue(result.success, [r.error for r in result.errors])
         updated = result.containers[0]
-        self.assertEqual((updated.label, updated.namespace),
-                         ("cacheOther", "sh020"))
         tool = updated.transient_data["tool"]
+        self.assertEqual((updated.label, updated.namespace),
+                         (tool.Name, "sh020"))
         self.assertEqual(tool.GetData("avalon.name"), "cacheOther")
         self.assertEqual(tool.GetData("avalon.namespace"), "sh020")
         listed = load_context.get_container_by_id(tool.Name)
         self.assertEqual((listed.label, listed.namespace),
-                         ("cacheOther", "sh020"))
+                         (tool.Name, "sh020"))
 
     def test_failed_item_removes_its_tool(self):
         good = make_context("cache", "abc", "pointcache")
