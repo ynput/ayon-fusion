@@ -13,9 +13,20 @@ from ayon_fusion.api.lib import (
     set_current_context_framerange,
     set_current_context_resolution,
 )
-from ayon_core.pipeline import get_current_folder_path
+from ayon_core.pipeline import get_current_folder_path, registered_host
 from ayon_core.resources import get_ayon_icon_filepath
 from ayon_core.tools.utils import get_qt_app
+
+# TODO: Import directly once 'package.py' requires an ayon-core version
+#   with task in-use notification (ynput/ayon-core#2160). Until then the
+#   addon also works with older ayon-core versions.
+try:
+    from ayon_core.pipeline.workfile.task_usage import (
+        install_task_usage_tracker,
+    )
+    HAS_TASK_IN_USE = True
+except ImportError:
+    HAS_TASK_IN_USE = False
 
 from .pipeline import FusionEventHandler
 from .pulse import FusionPulse
@@ -178,6 +189,9 @@ def launch_ayon_menu():
 
     ayon_menu.show()
     self.menu = ayon_menu
+
+    if HAS_TASK_IN_USE:
+        install_task_usage_tracker(registered_host())
 
     result = app.exec_()
     print("Shutting down..")
