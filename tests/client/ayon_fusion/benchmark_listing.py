@@ -69,7 +69,7 @@ def main():
 
     if args.legacy:
         register_legacy_loader()
-    if host.get_containers():
+    if list(host.get_containers()):
         raise RuntimeError("The current comp has containers already.")
 
     repre_id = fusion_session.get_representation_ids(

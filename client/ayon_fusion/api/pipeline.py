@@ -211,7 +211,7 @@ class FusionHost(
             yield
 
     def get_containers(self):
-        return list(ls())
+        return ls()
 
     def update_context_data(self, data, changes):
         """Store the publish context data in the current comp."""

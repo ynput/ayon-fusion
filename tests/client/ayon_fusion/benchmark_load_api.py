@@ -79,12 +79,14 @@ def bench_legacy(timings, host, comp, legacy_cls, context, update_context,
     merges = count_tools(comp, "Merge") + count_tools(comp, "Merge3D")
     print(f"  legacy load also created {merges} Merge tools", flush=True)
     comp.Undo(1)
-    print(f"  one undo after legacy load leaves {len(host.get_containers())}"
-          " containers", flush=True)
+    left = len(list(host.get_containers()))
+    print(f"  one undo after legacy load leaves {left} containers",
+          flush=True)
     comp.Redo(1)
 
     records = timings.measure(
-        f"legacy list {count} (develop 'ls')", lambda: host.get_containers()
+        f"legacy list {count} (develop 'ls')",
+        lambda: list(host.get_containers()),
     )
     timings.measure(
         f"legacy {name} update {count} (loader only)",
@@ -92,28 +94,28 @@ def bench_legacy(timings, host, comp, legacy_cls, context, update_context,
                  for record in records],
     )
     version = context["version"]["version"]
-    records = host.get_containers()
+    records = list(host.get_containers())
     timings.measure(
         f"legacy {name} update {count} (update_container, scene inventory)",
         lambda: [update_container(record, version) for record in records],
     )
-    records = host.get_containers()
+    records = list(host.get_containers())
     timings.measure(
         f"legacy {name} remove {count} (loader only)",
         lambda: [legacy_cls().remove(record) for record in records],
     )
-    assert not host.get_containers()
+    assert not list(host.get_containers())
     fusion_session.delete_tools(comp, created)
 
     for _ in range(count):
         load_with_repre_context(legacy_cls, context)
     created = fusion_session.tool_names(comp) - before
-    records = host.get_containers()
+    records = list(host.get_containers())
     timings.measure(
         f"legacy {name} remove {count} (remove_container, scene inventory)",
         lambda: [remove_container(record) for record in records],
     )
-    assert not host.get_containers()
+    assert not list(host.get_containers())
     fusion_session.delete_tools(comp, created)
 
 
@@ -135,8 +137,8 @@ def bench_new(timings, host, comp, identifier, context, update_context,
     merges = count_tools(comp, "Merge") + count_tools(comp, "Merge3D")
     print(f"  new load also created {merges} Merge tools", flush=True)
     comp.Undo(1)
-    print(f"  one undo after new load leaves {len(host.get_containers())}"
-          " containers", flush=True)
+    left = len(list(host.get_containers()))
+    print(f"  one undo after new load leaves {left} containers", flush=True)
     comp.Redo(1)
 
     def collect():
@@ -172,7 +174,7 @@ def bench_new(timings, host, comp, identifier, context, update_context,
         lambda: load_context.remove_containers(containers),
     )
     assert result.success, result.errors[0].traceback
-    assert not host.get_containers()
+    assert not list(host.get_containers())
     fusion_session.delete_tools(comp, created)
 
 
@@ -191,7 +193,7 @@ def main():
         get_representation_context,
     )
 
-    if host.get_containers():
+    if list(host.get_containers()):
         raise RuntimeError("The current comp has containers already.")
 
     legacy_dir = tempfile.mkdtemp(prefix="ayon_fusion_legacy_")
