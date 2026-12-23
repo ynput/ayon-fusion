@@ -380,11 +380,26 @@ class FusionLoadPlugin(LoadPlugin):
         )
         return self.container_from_tool(tool)
 
-    def imprint_representation(
-        self, tool, context: RepresentationContext
-    ) -> None:
+    def imprint_update(
+        self, tool, container: ContainerItem, context: RepresentationContext
+    ) -> list[ContainerItem] | None:
+        """Imprint the representation the container's tool was updated to.
+
+        Returns:
+            list[ContainerItem] | None: The container made again from the
+                tool when the update changed its product or folder, which
+                name the container. None when it was updated in place.
+
+        """
         tool.SetData("avalon.representation", context.representation_id)
         tool.SetData("avalon.project_name", context.project_name)
+        name = context.product_name
+        namespace = context.folder_entity["name"]
+        if container.label == name and container.namespace == namespace:
+            return None
+        tool.SetData("avalon.name", name)
+        tool.SetData("avalon.namespace", namespace)
+        return [self.container_from_tool(tool)]
 
     def _remove_container(self, container: ContainerItem) -> None:
         self.get_tool(container).Delete()
@@ -453,7 +468,7 @@ class ToolLoadPlugin(FusionLoadPlugin):
 
     def _update_container(
         self, container: ContainerItem, context: RepresentationContext
-    ) -> None:
+    ) -> list[ContainerItem] | None:
         tool = self.get_tool(container)
         tool[self.file_input] = self.filepath_from_context(context)
-        self.imprint_representation(tool, context)
+        return self.imprint_update(tool, container, context)

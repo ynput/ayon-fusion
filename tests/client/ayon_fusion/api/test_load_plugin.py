@@ -210,12 +210,15 @@ class FakeFusion:
         return {1: 20.0, 2: 1.0, 3: 0.0, 4: 31.0}
 
 
-def make_context(product_name, ext, product_base_type, path=None):
+def make_context(product_name, ext, product_base_type, path=None,
+                 folder_name="sh010"):
     product_id = uuid.uuid4().hex
     return RepresentationContext(
         project_entity={"name": "test"},
         folder_entity={
-            "id": uuid.uuid4().hex, "name": "sh010", "path": "/shots/sh010"
+            "id": uuid.uuid4().hex,
+            "name": folder_name,
+            "path": f"/shots/{folder_name}",
         },
         product_entity={
             "id": product_id,
@@ -391,6 +394,31 @@ class TestLoadPlugins(LoadPluginTestCase):
         self.assertTrue(result.success, [r.error for r in result.errors])
         self.assertEqual(result.containers[0].scene_identifier, "renderOther")
         self.assertEqual(list(load_context.get_containers()), ["renderOther"])
+
+    def test_update_to_other_product_and_folder(self):
+        containers = self.load(
+            "FusionLoadAlembicMesh",
+            [make_context("cache", "abc", "pointcache")],
+        )
+        load_context = LoadContext(self.host)
+        container = load_context.get_container_by_id(
+            containers[0].scene_identifier
+        )
+        context = make_context("cacheOther", "abc", "pointcache",
+                               folder_name="sh020")
+
+        result = load_context.change_representations([(container, context)])
+
+        self.assertTrue(result.success, [r.error for r in result.errors])
+        updated = result.containers[0]
+        self.assertEqual((updated.label, updated.namespace),
+                         ("cacheOther", "sh020"))
+        tool = updated.transient_data["tool"]
+        self.assertEqual(tool.GetData("avalon.name"), "cacheOther")
+        self.assertEqual(tool.GetData("avalon.namespace"), "sh020")
+        listed = load_context.get_container_by_id(tool.Name)
+        self.assertEqual((listed.label, listed.namespace),
+                         ("cacheOther", "sh020"))
 
     def test_failed_item_removes_its_tool(self):
         good = make_context("cache", "abc", "pointcache")

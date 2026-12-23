@@ -241,13 +241,12 @@ class FusionLoadSequence(ToolLoadPlugin):
                 "Changed '%s' global in: %d" % (tool.Name, start)
             )
 
-        # Update the imprinted representation
-        self.imprint_representation(tool, context)
+        containers = self.imprint_update(tool, container, context)
 
         # The tool's name is the container's identifier
-        if tool.Name != container.scene_identifier:
-            return [self.container_from_tool(tool)]
-        return None
+        if containers is None and tool.Name != container.scene_identifier:
+            containers = [self.container_from_tool(tool)]
+        return containers
 
     def _get_start(self, version_entity, tool):
         """Return real start frame of published files (incl. handles)"""

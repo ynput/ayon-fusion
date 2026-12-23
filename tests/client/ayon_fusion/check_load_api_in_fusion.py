@@ -161,10 +161,17 @@ def check_change(checker, host, comp, plugin, names, repre_id, label):
         lambda: tool_states(comp, new_names) == after,
     )
     listed = LoadContext(host).get_containers()
+    folder_name = context.folder_entity["name"]
     checker.check(f"containers listed after the {label}", all(
-        name in listed and listed[name].representation_id == repre_id
+        name in listed
+        and listed[name].representation_id == repre_id
+        and listed[name].label == context.product_name
+        and listed[name].namespace == folder_name
+        and comp.FindTool(name).GetData("avalon.name")
+        == context.product_name
+        and comp.FindTool(name).GetData("avalon.namespace") == folder_name
         for name in new_names
-    ))
+    ), f"{context.product_name} {folder_name}")
     return new_names
 
 
