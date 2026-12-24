@@ -18,12 +18,14 @@ from ayon_core.lib import (
 )
 from ayon_core.pipeline import (
     registered_host,
-    register_loader_plugin_path,
     register_creator_plugin_path,
     register_inventory_action_path,
     AVALON_CONTAINER_ID,
 )
-from ayon_core.pipeline.load import any_outdated_containers
+from ayon_core.pipeline.load import (
+    any_outdated_containers,
+    register_load_plugin_path,
+)
 from ayon_core.host import (
     ContextChangeData,
     ContextChangeReason,
@@ -157,7 +159,7 @@ class FusionHost(
         pyblish.api.register_plugin_path(PUBLISH_PATH)
         log.info("Registering Fusion plug-ins..")
 
-        register_loader_plugin_path(LOAD_PATH)
+        register_load_plugin_path(LOAD_PATH)
         register_creator_plugin_path(CREATE_PATH)
         register_inventory_action_path(INVENTORY_PATH)
 
