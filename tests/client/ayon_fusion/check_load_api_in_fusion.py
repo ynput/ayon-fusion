@@ -165,7 +165,7 @@ def check_change(checker, host, comp, plugin, names, repre_id, label):
     checker.check(f"containers listed after the {label}", all(
         name in listed
         and listed[name].representation_id == repre_id
-        and listed[name].label == context.product_name
+        and listed[name].label == name
         and listed[name].namespace == folder_name
         and comp.FindTool(name).GetData("avalon.name")
         == context.product_name
