@@ -388,7 +388,7 @@ class FusionLoadPlugin(LoadPlugin):
         Returns:
             list[ContainerItem] | None: The container made again from the
                 tool when the update changed its product or folder, so its
-                label and namespace are new. None when it was updated in
+                record and namespace are new. None when it was updated in
                 place.
 
         """
@@ -396,7 +396,8 @@ class FusionLoadPlugin(LoadPlugin):
         tool.SetData("avalon.project_name", context.project_name)
         name = context.product_name
         namespace = context.folder_entity["name"]
-        if container.label == name and container.namespace == namespace:
+        record = container.transient_data["host_record"]
+        if record["name"] == name and record["namespace"] == namespace:
             return None
         tool.SetData("avalon.name", name)
         tool.SetData("avalon.namespace", namespace)

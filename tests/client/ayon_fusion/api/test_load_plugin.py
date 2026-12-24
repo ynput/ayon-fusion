@@ -345,6 +345,7 @@ class TestLoadPlugins(LoadPluginTestCase):
         )
 
         self.assertTrue(result.success, [r.error for r in result.errors])
+        self.assertIs(result.containers[0], container)
         tool = self.comp.FindTool(name)
         self.assertEqual(tool["ImportFile"].value,
                          new_context.representation_entity["attrib"]["path"])
