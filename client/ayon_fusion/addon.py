@@ -1,6 +1,6 @@
 import os
 import re
-from ayon_core.addon import AYONAddon, IHostAddon
+from ayon_core.addon import AYONAddon, IHostAddon, IPluginPaths
 from ayon_core.lib import Logger
 
 from .version import __version__
@@ -54,7 +54,7 @@ def get_fusion_version(app_name):
             )
 
 
-class FusionAddon(AYONAddon, IHostAddon):
+class FusionAddon(AYONAddon, IHostAddon, IPluginPaths):
     name = "fusion"
     version = __version__
     host_name = "fusion"
@@ -74,3 +74,10 @@ class FusionAddon(AYONAddon, IHostAddon):
 
     def get_workfile_extensions(self):
         return [".comp"]
+
+    def get_loader_action_plugin_paths(self, host_name):
+        if host_name != self.host_name:
+            return []
+        return [
+            os.path.join(FUSION_ADDON_ROOT, "plugins", "load_actions")
+        ]
