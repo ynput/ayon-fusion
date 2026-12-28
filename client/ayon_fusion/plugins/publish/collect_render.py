@@ -21,10 +21,7 @@ class FusionRenderInstance(RenderInstance):
     frameEndHandle = attr.ib(default=None)
 
 
-class CollectFusionRender(
-    publish.AbstractCollectRender,
-    publish.ColormanagedPyblishPluginMixin
-):
+class CollectFusionRender(publish.AbstractCollectRender):
 
     order = pyblish.api.CollectorOrder + 0.09
     label = "Collect Fusion Render"
@@ -132,12 +129,6 @@ class CollectFusionRender(
 
         return instances
 
-    def post_collecting_action(self):
-        for instance in self._context:
-            if "render.frames" in instance.data.get("families", []):
-                # adding representation data to the instance
-                self._update_for_frames(instance)
-
     def get_expected_files(self, render_instance):
         """
             Returns list of rendered files that should be created by
@@ -177,43 +168,3 @@ class CollectFusionRender(
             )
 
         return expected_files
-
-    def _update_for_frames(self, instance):
-        """Updating instance for render.frames family
-
-        Adding representation data to the instance. Also setting
-        colorspaceData to the representation based on file rules.
-        """
-
-        expected_files = instance.data["expectedFiles"]
-
-        start = instance.data["frameStart"] - instance.data["handleStart"]
-
-        path = expected_files[0]
-        basename = os.path.basename(path)
-        staging_dir = os.path.dirname(path)
-        _, padding, ext = get_frame_path(basename)
-
-        repre = {
-            "name": ext[1:],
-            "ext": ext[1:],
-            "frameStart": f"%0{padding}d" % start,
-            "files": [os.path.basename(f) for f in expected_files],
-            "stagingDir": staging_dir,
-        }
-
-        self.set_representation_colorspace(
-            representation=repre,
-            context=instance.context,
-        )
-
-        # review representation
-        if instance.data.get("review", False):
-            repre["tags"] = ["review"]
-
-        # add the repre to the instance
-        if "representations" not in instance.data:
-            instance.data["representations"] = []
-        instance.data["representations"].append(repre)
-
-        return instance
