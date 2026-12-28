@@ -237,3 +237,7 @@ class CreateSaver(GenericCreateSaver):
             )
         ])
         return attr_defs
+
+    def get_published_families(self) -> list[str]:
+        """Return families assigned to render saver instances."""
+        return ["render", "supports.customFrameRange"]
